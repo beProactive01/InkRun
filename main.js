@@ -897,7 +897,7 @@ const bossIntroEl = $('boss-intro')
 let bossIntroTimer = null
 const tacticalEl = $('tactical-choice')
 const missiles = []
-let radioOverride = '', radioTimer = 0, openingSent = false, lastRegionId = ''
+let radioOverride = '', radioTimer = 0, openingSent = false, lastRegionId = '', nearHub = false
 let missionPhase = relays.some(r => !r.cleared) ? 1 : 2, runTime = 0, runKills = 0, victoryTimer = 0, victoryOpen = false
 const firedComms = new Set()
 let activeEvent = null, nextEventTimer = 55
@@ -947,7 +947,7 @@ function hitTrainingTarget(tt, dmg) {
     burst(tt.o.position, '#ffcf40', 16, 'spark')
     awardLoot(tt.o.position, 35, 0, `${tt.name} 击破`, 25)
     if (trainingCleared === 1) {
-      dispatchOnce('guide_target', '影隼-02：「漂亮，武器校准完成！按 Q 可发射多目标追踪导弹，按 Tab 可扫描矿脉与遗迹，随时按 G 可进入机库配装升级。」', null, 9.0, 'falcon')
+      dispatchOnce('guide_target', '影隼-02：「漂亮，武器校准完成！长按 E 可多目标锁定发射追踪导弹，按 Q 极限闪避/热诱弹，按 Tab 扫描矿脉，随时按 G 进入机库配装。」', null, 9.0, 'falcon')
     } else if (trainingCleared === TRAIN_SPOTS.length) {
       showBanner('FLIGHT CHECK COMPLETE', '南湾试飞校准全部完成！', '穿行前方断谷海门，正式展开 OP 01 · 静默频率行动', 3.4)
     }
@@ -1307,29 +1307,17 @@ $('btn-next-threat').onclick = () => {
 
 const sfx = createAudio()
 if (state.settings) sfx.setVolumes({ master: state.settings.volMaster, sfx: state.settings.volSfx, bgm: state.settings.volBgm, radio: state.settings.volRadio })
-function inferSpeaker(text, explicit = null) {
-  if (explicit) return explicit
-  if (!text) return 'linlan'
-  if (text.includes('诺亚')) return 'noah'
-  if (text.includes('陆烬') || text.includes('苍白爵士')) return 'lujin'
-  if (text.includes('影隼')) return 'falcon'
-  return 'linlan'
-}
-function sayRadio(text, clipId = null, dur = 7.5, speakerId = null) {
+function sayRadio(text, clipId = null, dur = 7.5) {
   radioOverride = text
   let vDur = 0
-  if (typeof clipId === 'string') {
-    vDur = sfx.playVoice(clipId)
-  } else if (clipId !== false) {
-    vDur = sfx.speakText ? sfx.speakText(text, inferSpeaker(text, speakerId)) : 0
-    if (!vDur) sfx.squelch(true)
-  }
+  if (typeof clipId === 'string') vDur = sfx.playVoice(clipId)
+  else if (clipId !== false) sfx.squelch(true)
   radioTimer = max(dur, vDur)
 }
-function dispatchOnce(key, text, clipId = null, dur = 8.5, speakerId = null) {
+function dispatchOnce(key, text, clipId = null, dur = 8.5) {
   if (firedComms.has(key)) return
   firedComms.add(key)
-  sayRadio(text, clipId, dur, speakerId)
+  sayRadio(text, clipId, dur)
 }
 function toast(text, dur = 2.4) {
   if (bannerEl?.classList.contains('show')) return
@@ -2012,7 +2000,7 @@ function start() {
     if (left > 0) {
       missionPhase = 1
       showBanner('HUB 00 · SOUTH BAY', '苍穹号南湾安全海域', '循蓝色引导门试飞热身 · 随时准备穿行断谷海门展开 OP 01', 3.6)
-      dispatchOnce('guide_takeoff', '林岚舰长：「破空-01，离舰升空成功。这里是苍穹号南湾安全空域，不必着急冲进前线——先用 WASD 与空格键适应悬停飞行，沿着前方蓝色引导门向北缓飞。」', null, 9.5, 'linlan')
+      dispatchOnce('guide_takeoff', '苍穹号舰桥：「破空-01，离舰升空成功！先在南湾安全海域用 WASD / 空格 / Shift 熟悉飞行并试打前方靶机，准备就绪后穿行断谷海门北上拔除中继塔！」', 'vo_launch', 11.5)
     } else {
       missionPhase = 2
       showBanner('STAGE 02', '突入北境巨坝', '能源屏障已归零 · 击坠三阶段轨道守卫者', 3.6)
@@ -3678,7 +3666,7 @@ function step() {
       dispatchOnce('guide_arch1', '诺亚 // ISAC-9：「飞行姿态稳定！按住 Shift 启动高速推进。前方海面部署了三枚无武装训练靶机，试着用左键射击，或按 2 切换相位光刃近身试斩。」', null, 9.5, 'noah')
     }
     if (pos.z < 72 && pos.z > 18 && !firedComms.has('guide_target')) {
-      dispatchOnce('guide_target', '影隼-02：「按 Q 可发射多目标追踪导弹，按 Tab 扫描全图矿脉与遗迹，随时按 G 可进入机库配装升级！」', null, 8.5, 'falcon')
+      dispatchOnce('guide_target', '影隼-02：「长按 E 可多目标锁定发射追踪导弹，按 Q 极限闪避/热诱弹，按 Tab 扫描全图矿脉与遗迹，随时按 G 进入机库配装升级！」', null, 8.5)
     }
     if (pos.z < 22 && pos.z > -180 && !firedComms.has('guide_seagate') && state.relaysCleared.length === 0) {
       showBanner('OP 01 · 静默频率', '进入断谷天幕封锁区', '清除谷口 2 架轻型侦察机，随后推进至断谷山脊中继塔', 3.4)
@@ -3723,7 +3711,7 @@ function step() {
       else dispatchOnce('sec_citadel_open', '苍穹号舰桥：「大坝护盾已归零，防空炮台与轨道守卫者已锁定你，全火出击！」', 'vo_citadel_open', 7)
     }
   }
-  const nearHub = pos.distanceTo(sandbox.motherportPos) < 62
+  nearHub = pos.distanceTo(sandbox.motherportPos) < 62
   if (nearHub) {
     hp = min(stats.maxHp, hp + dt * 280); shield = min(stats.maxShield, shield + dt * 360); shieldWasZero = false; en = min(stats.maxEn, en + dt * 50)
     if (reserve < stats.reserveMax) reserve = stats.reserveMax
@@ -5484,6 +5472,8 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
 
 let prev = performance.now()
 function loop(now) {
+  requestAnimationFrame(loop)
+  try {
   if (resizeAfter && now >= resizeAfter) { resizeAfter = 0; resize() }
   const rawDt = min(0.052, (now - prev) / 1000); prev = now
   // Real-time cinematic & slow-motion timers
@@ -5611,6 +5601,8 @@ function loop(now) {
   post.uniforms.eye.value.copy(cam.position)
   rig.visible = !nearCamera
   pipeline.render(scene, cam, now)
-  requestAnimationFrame(loop)
+  } catch (err) {
+    console.error('LOOP_FRAME_ERROR:', err)
+  }
 }
 requestAnimationFrame(loop)

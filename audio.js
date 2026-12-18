@@ -523,89 +523,6 @@ export function createAudio() {
     o.stop(now + 0.032)
   }
 
-  let activeSpeech = null
-  let zhVoice = null
-  function pickZhVoice() {
-    if (typeof window === 'undefined' || !window.speechSynthesis) return null
-    const vs = window.speechSynthesis.getVoices() || []
-    if (!vs.length) return null
-    zhVoice = vs.find(v => /zh[-_]?CN/i.test(v.lang) && /Tingting|Xiaoxiao|Yunjian|Yunxi|Meijia|Sinji|Microsoft|Google/i.test(v.name))
-      || vs.find(v => /zh/i.test(v.lang))
-      || null
-    return zhVoice
-  }
-  if (typeof window !== 'undefined' && window.speechSynthesis) {
-    pickZhVoice()
-    window.speechSynthesis.onvoiceschanged = () => pickZhVoice()
-  }
-
-  function restoreDuckedAudio() {
-    if (!ctx) return
-    const tEnd = ctx.currentTime
-    sfxBus.gain.cancelScheduledValues(tEnd)
-    sfxBus.gain.setTargetAtTime(1.0, tEnd, 0.18)
-    if (bgmBus && bgmEnabled) {
-      bgmBus.gain.cancelScheduledValues(tEnd)
-      bgmBus.gain.setTargetAtTime(0.32 * volBgm, tEnd, 0.25)
-    }
-  }
-
-  function stopSpeech() {
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      try { window.speechSynthesis.cancel() } catch {}
-    }
-    activeSpeech = null
-  }
-
-  // Spoken Chinese Tactical Voice Guidance (distinct character pitch/rate + radio squelch + BGM ducking!)
-  function speakText(rawText, speakerId = 'linlan') {
-    if (!ctx) init()
-    if (!ctx || muted || volRadio <= 0.02 || !rawText) return 0
-    stopVoice()
-    stopSpeech()
-    squelchClick(true)
-    const clean = String(rawText)
-      .replace(/^[^：「]+：/, '')
-      .replace(/[「」『』【】\[\]\/]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-    const estDur = Math.max(3.6, Math.min(11.5, clean.length * 0.21 + 0.9))
-    if (typeof window === 'undefined' || !window.speechSynthesis || !clean) return estDur
-
-    const now = ctx.currentTime
-    sfxBus.gain.cancelScheduledValues(now)
-    sfxBus.gain.setTargetAtTime(0.68, now, 0.06)
-    if (bgmBus && bgmEnabled) {
-      bgmBus.gain.cancelScheduledValues(now)
-      bgmBus.gain.setTargetAtTime(0.11 * volBgm, now, 0.08)
-    }
-
-    const utt = new SpeechSynthesisUtterance(clean)
-    utt.lang = 'zh-CN'
-    const v = zhVoice || pickZhVoice()
-    if (v) utt.voice = v
-    const profiles = {
-      linlan: { pitch: 1.05, rate: 1.03 },
-      noah:   { pitch: 0.95, rate: 1.12 },
-      lujin:  { pitch: 0.80, rate: 0.96 },
-      falcon: { pitch: 1.14, rate: 1.08 },
-    }
-    const pr = profiles[speakerId] || profiles.linlan
-    utt.pitch = pr.pitch
-    utt.rate = pr.rate
-    utt.volume = Math.max(0.05, Math.min(1.0, volMaster * volRadio))
-    utt.onend = utt.onerror = () => {
-      if (activeSpeech === utt) {
-        activeSpeech = null
-        squelchClick(false)
-        restoreDuckedAudio()
-      }
-    }
-    activeSpeech = utt
-    try { window.speechSynthesis.speak(utt) } catch { restoreDuckedAudio() }
-    return estDur
-  }
-
   function playVoice(clipId) {
     if (!ctx) init()
     if (!ctx || muted) return 0
@@ -616,7 +533,6 @@ export function createAudio() {
     }
     const [startSec, durSec] = entry
     stopVoice()
-    stopSpeech()
 
     if (!commsBuffer) {
       loadComms().then(() => { if (commsBuffer && !muted) playVoice(clipId) })
@@ -759,7 +675,7 @@ export function createAudio() {
     toggleMute() {
       muted = !muted
       if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : volMaster, ctx.currentTime, 0.03)
-      if (muted) { stopVoice(); stopSpeech() }
+      if (muted) stopVoice()
       else if (bgmBuffer && !bgmSource && bgmEnabled) startBgm()
       return muted
     },
@@ -783,7 +699,6 @@ export function createAudio() {
     },
     updateEngine,
     playVoice,
-    speakText,
     squelch: squelchClick,
 
     // =========================================================================

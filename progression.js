@@ -97,7 +97,7 @@ export const EXOTIC_CORES = [
   {
     id: 'mjolnir_coil', zh: '雷神之锤线圈', en: 'MJOLNIR COIL', element: 'arc', core: 'yellow', color: '#46f0ff',
     tag: '电弧雷暴核心',
-    desc: '【异域特效】[Q] 导弹齐射进化为「电弧集束雷暴」，命中即向 28m 内弹射 3 道连锁闪电并直接击碎蓝盾！',
+    desc: '【异域特效】长按 [E] 导弹齐射进化为「电弧集束雷暴」，命中即向 28m 内弹射 3 道连锁闪电并直接击碎蓝盾！',
     cost: { alloy: 260, cores: 3 },
   },
   {

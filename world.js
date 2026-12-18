@@ -888,27 +888,28 @@ export function buildSandboxWorld(scene, mats, time) {
     box(hub, gold, px, 16.6, pz, 4.6, 0.6, 4.6)
     cyl(hub, cyan, px, 19.4, pz, 0.55, 4.8, 0.3, 8)
   }
-  // Grand South Canyon Sea-Gate Pylon Arch (dramatic visual threshold between Safe Motherport Sea & Enemy Canyon!)
+  // Grand South Canyon Sea-Gate Monumental Twin-Pylon Portal (84m wide, 72m clear airspace — ZERO flight obstruction!)
   for (const side of [-1, 1]) {
-    box(hub, concrete, side * 38, 1.5, 28, 20, 22, 18)
-    box(hub, ink, side * 38, 12.8, 28, 20.8, 0.9, 18.8)
-    box(hub, gold, side * 38, 13.4, 28, 18.5, 0.35, 16.5)
-    // Tall twin Sea-Gate Portal Towers framing Canyon Entrance at z=24
-    box(hub, steel, side * 34, 24, 24, 5.2, 26, 6.2)
-    box(hub, crimson, side * 34, 34, 24, 5.8, 3.2, 6.8)
-    cyl(hub, cyan, side * 34, 38.5, 24, 0.7, 4.5, 0.4, 8)
+    box(hub, concrete, side * 44, 1.5, 28, 20, 22, 18)
+    box(hub, ink, side * 44, 12.8, 28, 20.8, 0.9, 18.8)
+    box(hub, gold, side * 44, 13.4, 28, 18.5, 0.35, 16.5)
+    // Towering twin Sea-Gate Portal Pylons framing Canyon Entrance at x = ±42, z = 24 (open sky up to y=72m!)
+    box(hub, steel, side * 42, 40, 24, 6.2, 58, 7.2)
+    box(hub, crimson, side * 42, 62, 24, 7.0, 4.2, 7.8)
+    box(hub, cyan, side * 38.6, 36, 24, 0.85, 42, 1.4)
+    cyl(hub, cyan, side * 42, 72.5, 24, 0.85, 7.5, 0.45, 8)
   }
-  // Overhead Truss Beam linking the twin Sea-Gate Portal Towers (clearance y=34m above water!)
-  box(hub, darkSteel, 0, 35.5, 24, 68, 2.6, 3.6)
-  box(hub, gold, 0, 34.0, 24, 54, 0.45, 4.2)
-  box(hub, cyan, 0, 35.5, 26.0, 42, 0.55, 0.35)
+  // High-altitude Sky-Bridge Sign Archway at y = 74m (well above Motherport flight deck y=49m!)
+  box(hub, darkSteel, 0, 74.5, 24, 86, 2.8, 3.8)
+  box(hub, gold, 0, 72.9, 24, 72, 0.45, 4.4)
+  box(hub, cyan, 0, 74.5, 26.1, 56, 0.65, 0.35)
 
-  // Illuminated South Bay Flight-Check Guidance Arches (gentle aerial runway from Motherport Bow z=128 -> z=78 -> Canyon Gate!)
-  for (const [gz, gy, gw] of [[126, 40, 28], [78, 26, 30]]) {
+  // Illuminated South Bay Flight-Check Guidance Pylons (wide 46m clear runway from Motherport Bow z=126 -> z=78 -> Canyon Gate!)
+  for (const [gz, gy, gw] of [[126, 40, 46], [78, 28, 48]]) {
     for (const s of [-1, 1]) {
-      cyl(hub, steel, s * (gw * 0.52), gy * 0.5 - 4, gz, 0.95, gy + 10, 1.45, 8)
-      box(hub, cyan, s * (gw * 0.52), gy, gz, 1.1, 8.5, 1.1)
-      box(hub, gold, s * (gw * 0.52), gy + 5.2, gz, 2.2, 0.7, 2.2)
+      cyl(hub, steel, s * (gw * 0.5), gy * 0.5 - 4, gz, 0.95, gy + 10, 1.45, 8)
+      box(hub, cyan, s * (gw * 0.5), gy, gz, 1.1, 8.5, 1.1)
+      box(hub, gold, s * (gw * 0.5), gy + 5.2, gz, 2.2, 0.7, 2.2)
     }
   }
   // Channel Marker Buoys lining the calm South Harbor training waters (z = 260 -> 45)
