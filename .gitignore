@@ -1,0 +1,31 @@
+# Dependencies & build outputs
+node_modules
+dist/
+破空.html
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+
+# Archived iterations & comparison scratch files
+v2/
+v3/
+v4/
+v5/
+dusk/
+before/
+poses/
+对比.html
+河谷试飞.mp4
+reference.png
+forest.png
+抗锯齿对比.png
+bank-HD.png
+blade-HD.png
+falls-HD.png
+launch-HD.png
+river-HD.png
+start.png
+fight.png
+finish.png
+preview.jpg
