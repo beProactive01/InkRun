@@ -145,11 +145,19 @@ export function terrainHeight(x, z) {
   // Extra wide carving right at the Grand Dam face (x in [-114, 114], z in [-670, -610])
   const damFaceMask = (1 - smoothstep(82, 128, abs(x))) * (1 - smoothstep(22, 54, abs(z + 642)))
 
+  // The southern inlet of the wind farm rejoins the open sea north of the
+  // outpost. Carve through the bay rim too, so the approach is clear at sea level.
+  let inlet = 0
+  if (x > 530 && x < 880 && z > 80 && z < 580) {
+    const bank = distToSeg(wx, wz, 719, 240, 695, 415)
+    inlet = 1 - smoothstep(70, 114, bank)
+  }
+
   // Combine low-altitude water carvings
   const waterCarve = max(
     canyonCarve, bayCarve, reefChanCarve, reefBayCarve,
     eastGorgeCarve, shipyardCarve, westGorgeCarve, northGorgeCarve, damFaceMask,
-    eastSeaCarve
+    eastSeaCarve, inlet
   )
   h = h * (1 - waterCarve) + (-9.5) * waterCarve
   // Diagonal Western Rift floor (high-altitude canyon floor at y=22m, dry volcanic gorge!)
@@ -216,11 +224,20 @@ export function terrainHeight(x, z) {
   // 5g3. SECTOR 08 — Far-East Volcanic Sea-Stack Islands jutting from Open Archipelago Sea!
   const stacks = [
     [635, -185, 58, 62], [795, -345, 72, 78], [890, -75, 52, 54],
-    [605, -490, 68, 74], [745, 255, 64, 52], [995, -245, 86, 88],
+    [605, -490, 68, 74], [809, 265, 46, 52], [995, -245, 86, 88],
   ]
   for (const [sx, sz, sr, sh] of stacks) {
     const d2 = (x - sx) * (x - sx) + (z - sz) * (z - sz)
     if (d2 < sr * sr * 4) h += exp(-d2 / (sr * sr)) * sh
+  }
+
+  // Two headlands support the wind farm's service crossing. The clear
+  // channel between them opens back out into the northern tidal flats.
+  if (x > 460 && x < 1020 && z > 10 && z < 350) {
+    const west = hypot((wx - 607) * 0.96, (wz - 184) * 0.76)
+    const east = hypot((wx - 874) * 0.88, (wz - 174) * 0.94)
+    h += (1 - smoothstep(29, 94, west)) * (60 + ridge * 24)
+    h += (1 - smoothstep(24, 86, east)) * (49 + ridge * 22)
   }
 
   // 5g4. SECTOR 09 — Far-West Stepped Obsidian Mesas flanking Diagonal Rift Canyon!

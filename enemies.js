@@ -334,47 +334,102 @@ function buildVanguard() {
   glow.push(xf(extrudePoly([[-0.36, -0.07], [0.36, -0.07], [0.28, 0.09], [-0.28, 0.09]], 0.16, 0.02, gold), 0, 1.96, 0.48))
   addMirror(armor, s => xf(extrudePoly(mirrorPoly([[0, 0], [0.82, 0.38], [0.92, 0.50], [0.10, 0.18]], s), 0.07, 0.02, gold), s * 0.06, 2.22, 0.46, -0.18, 0, 0))
 
-  // C. Spherical Shoulder Joints + Swept Layered Curve Pauldrons + Articulated Arms
+  // C-F are split into articulated groups (arms / legs) so the foe can walk,
+  // aim, recoil and swing a blade. Each group is rebuilt around its own pivot.
+  const armL = { a: [], g: [] }, armR = { a: [], g: [] }, legL = { a: [] }, legR = { a: [] }
+  const side = (s) => (s > 0 ? { arm: armR, leg: legR } : { arm: armL, leg: legL })
   addMirror(armor, s => xf(spherePart(0.36, 10, 8, frame), s * 1.28, 1.12, 0.04))
-  addMirror(armor, s => xf(loftY([[-0.35, 0.52, 0.62], [0.15, 0.72, 0.74], [0.58, 0.48, 0.52]], crim), s * 1.62, 1.24, 0.04, 0, 0, s * -0.32))
-  addMirror(armor, s => xf(extrudePoly(mirrorPoly([[0.05, 0.18], [0.85, 0.52], [0.96, 0.34], [0.18, -0.08]], s), 0.96, 0.05, lt), s * 1.56, 1.44, 0.04, 0, 0, s * -0.14))
-  // Cylindrical upper arm + elbow drum + tapered lofted forearm gauntlet
-  addMirror(armor, s => xf(lathePart([[0.22, -0.52], [0.29, -0.1], [0.27, 0.42]], 10, lt), s * 1.66, 0.55, 0.15, 0.25, 0, s * 0.08))
-  addMirror(armor, s => xf(spherePart(0.24, 8, 8, frame), s * 1.70, 0.05, 0.32))
-  addMirror(armor, s => xf(loftY([[-0.56, 0.24, 0.28], [0.05, 0.34, 0.38], [0.48, 0.26, 0.30]], dkCrim), s * 1.72, -0.08, 0.72, 1.05, 0, 0))
+  for (const s of [1, -1]) {
+    const A = side(s).arm.a
+    A.push(xf(loftY([[-0.35, 0.52, 0.62], [0.15, 0.72, 0.74], [0.58, 0.48, 0.52]], crim), s * 1.62, 1.24, 0.04, 0, 0, s * -0.32))
+    A.push(xf(extrudePoly(mirrorPoly([[0.05, 0.18], [0.85, 0.52], [0.96, 0.34], [0.18, -0.08]], s), 0.96, 0.05, lt), s * 1.56, 1.44, 0.04, 0, 0, s * -0.14))
+    A.push(xf(lathePart([[0.22, -0.52], [0.29, -0.1], [0.27, 0.42]], 10, lt), s * 1.66, 0.55, 0.15, 0.25, 0, s * 0.08))
+    A.push(xf(spherePart(0.24, 8, 8, frame), s * 1.70, 0.05, 0.32))
+    A.push(xf(loftY([[-0.56, 0.24, 0.28], [0.05, 0.34, 0.38], [0.48, 0.26, 0.30]], dkCrim), s * 1.72, -0.08, 0.72, 1.05, 0, 0))
+    // gauntlet fist
+    A.push(xf(spherePart(0.27, 8, 8, frame), s * 1.72, -0.18, 1.08, 0, 0, 0, 1, 0.9, 1.1))
+  }
 
-  // D. Left-arm Sculpted Plasma Rail-Lance (tapered receiver + cylindrical plasma barrel + glowing rail core)
-  armor.push(xf(loftHull([
-    { z: -0.4, pts: [[-0.22, 0.28], [0.22, 0.28], [0.28, 0], [0.20, -0.26], [-0.20, -0.26], [-0.28, 0]] },
-    { z: 1.8,  pts: [[-0.18, 0.24], [0.18, 0.24], [0.22, 0], [0.16, -0.20], [-0.16, -0.20], [-0.22, 0]] },
-    { z: 3.9,  pts: [[-0.10, 0.14], [0.10, 0.14], [0.13, 0], [0.09, -0.12], [-0.09, -0.12], [-0.13, 0]] },
-  ], gun, 0.62), -1.74, -0.10, 1.05))
-  glow.push(xf(cylPart(0.08, 0.08, 3.2, 8, cyan), -1.74, -0.08, 2.75, PI / 2, 0, 0))
+  // D. Left-arm assault beam rifle: stock, receiver, vented handguard, shrouded barrel,
+  // muzzle brake, scope, magazine, grip and underslung launcher (local to the hand).
+  const rc = (w, h, cy = 0) => [[-w, h + cy], [w, h + cy], [w, -h + cy], [-w, -h + cy]]
+  const hx = r => [[-r * 0.6, r], [r * 0.6, r], [r, 0], [r * 0.6, -r], [-r * 0.6, -r], [-r, 0]]
+  const GL = armL.a, GG = armL.g
+  const gx = -1.74, gy = -0.10, gz = 1.05
+  const G = g => xf(g, gx, gy, gz)
+  GL.push(G(loftHull([{ z: -1.5, pts: rc(0.10, 0.20) }, { z: -0.9, pts: rc(0.14, 0.26) }], frame, 0.62)))
+  GL.push(G(loftHull([{ z: -0.9, pts: rc(0.17, 0.25) }, { z: 0.1, pts: rc(0.21, 0.28) }, { z: 1.05, pts: rc(0.18, 0.24) }], gun, 0.6)))
+  GL.push(G(loftHull([{ z: -0.55, pts: rc(0.13, 0.04, 0.30) }, { z: 0.9, pts: rc(0.16, 0.05, 0.30) }], crim, 0.7)))
+  GL.push(G(loftHull([{ z: 1.05, pts: hx(0.24) }, { z: 1.7, pts: hx(0.27) }, { z: 2.25, pts: hx(0.22) }], frame, 0.6)))
+  GL.push(G(xf(extrudePoly([[-0.08, 0.12], [0.08, 0.12], [0.08, -0.12], [-0.08, -0.12]], 0.56, 0.02, dkCrim), 0.27, 0.0, 1.7)))
+  GL.push(G(xf(extrudePoly([[-0.08, 0.12], [0.08, 0.12], [0.08, -0.12], [-0.08, -0.12]], 0.56, 0.02, dkCrim), -0.27, 0.0, 1.7)))
+  GL.push(G(xf(cylPart(0.075, 0.075, 1.8, 10, lt), 0, 0, 3.1, PI / 2, 0, 0)))
+  for (const rz of [2.55, 3.05, 3.55]) GL.push(G(xf(cylPart(0.13, 0.13, 0.14, 10, frame), 0, 0, rz, PI / 2, 0, 0)))
+  GL.push(G(xf(cylPart(0.16, 0.13, 0.52, 10, gun), 0, 0, 4.0, PI / 2, 0, 0)))
+  GL.push(G(xf(cylPart(0.19, 0.19, 0.06, 10, gold), 0, 0, 3.78, PI / 2, 0, 0)))
+  GL.push(G(loftHull([{ z: 0.0, pts: rc(0.04, 0.05, 0.38) }, { z: 2.4, pts: rc(0.05, 0.04, 0.34) }], gun, 0.7)))
+  GL.push(G(xf(cylPart(0.11, 0.11, 0.95, 10, gun), 0, 0.50, 0.65, PI / 2, 0, 0)))
+  GL.push(G(xf(cylPart(0.15, 0.11, 0.18, 10, frame), 0, 0.50, 1.2, PI / 2, 0, 0)))
+  GL.push(G(xf(cylPart(0.05, 0.05, 0.28, 6, gun), 0, 0.37, 0.3)))
+  GL.push(G(xf(cylPart(0.05, 0.05, 0.28, 6, gun), 0, 0.37, 0.95)))
+  GL.push(G(xf(loftY([[-0.62, 0.10, 0.20], [-0.05, 0.12, 0.23], [0.0, 0.12, 0.23]], dkCrim), 0, -0.46, 0.45, 0.22, 0, 0)))
+  GL.push(G(xf(loftY([[-0.50, 0.07, 0.09], [0.0, 0.09, 0.12]], frame), 0, -0.38, -0.55, -0.35, 0, 0)))
+  GL.push(G(xf(cylPart(0.10, 0.10, 1.15, 8, gun), 0, -0.30, 1.85, PI / 2, 0, 0)))
+  GL.push(G(xf(cylPart(0.13, 0.10, 0.12, 8, crim), 0, -0.30, 2.48, PI / 2, 0, 0)))
+  GG.push(G(xf(cylPart(0.07, 0.07, 0.03, 8, redG), 0, 0.50, 1.30, PI / 2, 0, 0)))
+  GG.push(G(xf(cylPart(0.035, 0.035, 1.9, 6, cyan), 0.215, 0.05, 1.9, PI / 2, 0, 0)))
+  GG.push(G(xf(cylPart(0.035, 0.035, 1.9, 6, cyan), -0.215, 0.05, 1.9, PI / 2, 0, 0)))
+  GG.push(G(xf(cylPart(0.07, 0.07, 0.04, 8, cyan), 0, 0, 4.27, PI / 2, 0, 0)))
+  GG.push(G(loftHull([{ z: -0.2, pts: rc(0.215, 0.03, 0.04) }, { z: 0.8, pts: rc(0.225, 0.03, 0.04) }], gold, 0.9)))
 
-  // E. Right-arm Faceted Aegis Kite Shield + Right-Shoulder Sloped 6-Tube Missile Pod
-  armor.push(xf(extrudePoly([[-0.76, 1.28], [0.76, 1.28], [0.88, 0.15], [0, -1.42], [-0.88, 0.15]], 0.20, 0.07, lt), 2.18, 0.06, 0.92, 0.14, 0.44, 0))
-  armor.push(xf(extrudePoly([[-0.50, 0.88], [0.50, 0.88], [0.58, 0.10], [0, -0.96], [-0.58, 0.10]], 0.26, 0.04, crim), 2.21, 0.06, 0.95, 0.14, 0.44, 0))
+  // E. Right arm: faceted Aegis kite shield (mounted outboard on forearm) + hilt + beam saber
+  const RA = armR.a
+  RA.push(xf(extrudePoly([[-0.76, 1.28], [0.76, 1.28], [0.88, 0.15], [0, -1.42], [-0.88, 0.15]], 0.20, 0.07, lt), 2.34, 0.06, 0.72, 0.12, 0.92, 0))
+  RA.push(xf(extrudePoly([[-0.50, 0.88], [0.50, 0.88], [0.58, 0.10], [0, -0.96], [-0.58, 0.10]], 0.26, 0.04, crim), 2.37, 0.06, 0.72, 0.12, 0.92, 0))
+  RA.push(xf(cylPart(0.09, 0.09, 0.78, 8, gun), 1.72, -0.18, 1.12, PI / 2, 0, 0))
+  RA.push(xf(cylPart(0.15, 0.15, 0.10, 8, gold), 1.72, -0.18, 1.50, PI / 2, 0, 0))
   armor.push(xf(loftY([[-0.42, 0.56, 0.68], [0.46, 0.48, 0.62]], frame), 1.48, 2.16, -0.28))
   glow.push(xf(extrudePoly([[-0.40, -0.28], [0.40, -0.28], [0.36, 0.32], [-0.36, 0.32]], 0.12, 0.02, redG), 1.48, 2.16, 0.42))
+  // Sleek beam saber: bright white-hot core inside translucent crimson plasma aura!
+  const bx = 1.72, by = -0.18, bz = 1.52
+  const bladeGeo = loftHull([
+    { z: 0.0, pts: rc(0.045, 0.11) }, { z: 3.4, pts: rc(0.055, 0.16) }, { z: 5.5, pts: rc(0.015, 0.03) },
+  ], 0xffffff, 1.0)
+  const bladeCore = loftHull([
+    { z: 0.0, pts: rc(0.095, 0.22) }, { z: 3.4, pts: rc(0.115, 0.32) }, { z: 5.8, pts: rc(0.02, 0.04) },
+  ], 0xff2a46, 1.0)
 
-  // F. Dynamic Sculpted Mecha Legs (hip balls -> lofted thighs -> knee blades -> flared greaves -> aerodynamic boots!)
+  // F. Legs: hip balls stay on the pelvis; thigh, knee, shin and boot swing as one group.
   addMirror(armor, s => xf(spherePart(0.32, 8, 8, frame), s * 0.62, -0.68, 0.02))
-  addMirror(armor, s => xf(loftY([[-0.78, 0.30, 0.34], [0.0, 0.42, 0.48], [0.64, 0.36, 0.40]], lt), s * 0.68, -1.32, 0.14, -0.24, 0, s * 0.06))
-  addMirror(armor, s => xf(spherePart(0.28, 8, 8, frame), s * 0.72, -1.96, 0.34))
-  addMirror(armor, s => xf(extrudePoly([[-0.22, -0.28], [0.22, -0.28], [0, 0.68]], 0.34, 0.05, crim), s * 0.72, -1.88, 0.66, 0.22, 0, 0))
-  addMirror(armor, s => xf(loftY([[-0.88, 0.34, 0.42], [-0.22, 0.50, 0.60], [0.58, 0.36, 0.44]], frame), s * 0.76, -2.65, -0.06, 0.24, 0, 0))
-  addMirror(armor, s => xf(loftHull([
-    { z: -0.45, pts: [[-0.28, 0.28], [0.28, 0.28], [0.36, -0.18], [-0.36, -0.18]] },
-    { z: 0.45,  pts: [[-0.32, 0.22], [0.32, 0.22], [0.42, -0.20], [-0.42, -0.20]] },
-    { z: 1.05,  pts: [[-0.14, 0.08], [0.14, 0.08], [0.24, -0.18], [-0.24, -0.18]] },
-  ], crim, 0.64), s * 0.78, -3.45, 0.18))
+  for (const s of [1, -1]) {
+    const Lg = side(s).leg.a
+    Lg.push(xf(loftY([[-0.78, 0.30, 0.34], [0.0, 0.42, 0.48], [0.64, 0.36, 0.40]], lt), s * 0.68, -1.32, 0.14, -0.24, 0, s * 0.06))
+    Lg.push(xf(spherePart(0.28, 8, 8, frame), s * 0.72, -1.96, 0.34))
+    Lg.push(xf(extrudePoly([[-0.22, -0.28], [0.22, -0.28], [0, 0.68]], 0.34, 0.05, crim), s * 0.72, -1.88, 0.66, 0.22, 0, 0))
+    Lg.push(xf(loftY([[-0.88, 0.34, 0.42], [-0.22, 0.50, 0.60], [0.58, 0.36, 0.44]], frame), s * 0.76, -2.65, -0.06, 0.24, 0, 0))
+    Lg.push(xf(loftHull([
+      { z: -0.45, pts: [[-0.28, 0.28], [0.28, 0.28], [0.36, -0.18], [-0.36, -0.18]] },
+      { z: 0.45,  pts: [[-0.32, 0.22], [0.32, 0.22], [0.42, -0.20], [-0.42, -0.20]] },
+      { z: 1.05,  pts: [[-0.14, 0.08], [0.14, 0.08], [0.24, -0.18], [-0.24, -0.18]] },
+    ], crim, 0.64), s * 0.78, -3.45, 0.18))
+  }
 
   // G. Sculpted Vernier Backpack + Twin Swept Gundam Wing Binders!
   armor.push(xf(loftY([[-0.65, 0.72, 0.42], [0.05, 0.84, 0.48], [0.72, 0.58, 0.36]], gun), 0, 0.82, -0.92))
   addMirror(armor, s => xf(lathePart([[0.18, -0.35], [0.32, 0.05], [0.26, 0.35]], 10, frame), s * 0.45, 0.76, -1.35, PI / 2, 0, 0))
   addMirror(armor, s => xf(extrudePoly(mirrorPoly([[0, 0], [2.65, 1.48], [3.05, 1.02], [0.72, -0.58], [-0.18, -0.35]], s), 0.16, 0.04, crim), s * 0.62, 1.18, -1.12, -0.22, s * -0.46, 0))
 
-  return { armor: mergeGeometries(armor, false), glow: mergeGeometries(glow, false) }
+  const shift = (list, p) => mergeGeometries(list.map(gm => gm.translate(-p[0], -p[1], -p[2])), false)
+  const part = (name, pivot, A, Gl) => ({ name, pivot, armor: shift(A, pivot), glow: Gl && Gl.length ? shift(Gl, pivot) : null })
+  const pArm = sd => [sd * 1.28, 1.12, 0.04], pLeg = sd => [sd * 0.66, -0.70, 0.05]
+  const parts = [
+    part('armL', pArm(-1), armL.a, armL.g), part('armR', pArm(1), armR.a, armR.g),
+    part('legL', pLeg(-1), legL.a), part('legR', pLeg(1), legR.a),
+  ]
+  const bp = pArm(1), mp = pArm(-1)
+  const blade = { pivot: [bx - bp[0], by - bp[1], bz - bp[2]], armor: bladeGeo, glow: bladeCore }
+  const muzzleOffset = [gx - mp[0], gy - mp[1], gz + 4.30 - mp[2]]
+  return { armor: mergeGeometries(armor, false), glow: mergeGeometries(glow, false), parts, blade, muzzleOffset }
 }
 
 // ============================================================================
@@ -578,6 +633,7 @@ const BUILDERS = {
 
 const _cache = {}
 const _glowMat = new T.MeshBasicMaterial({ vertexColors: true })
+const _auraMat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.58, blending: T.AdditiveBlending, depthWrite: false })
 
 export function hasSculptedFoe(kind) {
   return !!BUILDERS[kind]
@@ -585,10 +641,30 @@ export function hasSculptedFoe(kind) {
 
 export function attachSculptedFoe(parent, kind, armorMat) {
   if (!_cache[kind]) _cache[kind] = BUILDERS[kind]()
-  const { armor, glow } = _cache[kind]
+  const { armor, glow, parts, blade, muzzleOffset } = _cache[kind]
   const hullMesh = new T.Mesh(armor, armorMat)
   hullMesh.layers.set(1)
   parent.add(hullMesh)
+  if (parts) {
+    const rig = {}
+    for (const pt of parts) {
+      const g = new T.Group(); g.position.set(...pt.pivot); g.userData.base = g.position.clone()
+      const m = new T.Mesh(pt.armor, armorMat); m.layers.set(1); g.add(m)
+      if (pt.glow) { const gm = new T.Mesh(pt.glow, _glowMat); gm.layers.set(1); g.add(gm) }
+      parent.add(g); rig[pt.name] = g
+    }
+    if (blade) {
+      const bm = new T.Group(); bm.position.set(...blade.pivot); bm.visible = false
+      const a1 = new T.Mesh(blade.armor, _glowMat); a1.layers.set(1); bm.add(a1)
+      const a2 = new T.Mesh(blade.glow, _auraMat); a2.layers.set(1); bm.add(a2)
+      rig.armR.add(bm); rig.blade = bm
+    }
+    if (muzzleOffset) {
+      const mz = new T.Object3D(); mz.position.set(...muzzleOffset)
+      rig.armL.add(mz); rig.muzzle = mz
+    }
+    parent.userData.rig = rig
+  }
   if (glow) {
     const glowMesh = new T.Mesh(glow, _glowMat)
     glowMesh.layers.set(1)

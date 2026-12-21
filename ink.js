@@ -3,6 +3,7 @@ import { params } from './scenery.js'
 import * as T from 'three'
 
 export const time = { value: 0 }
+export const operationLight = { value: 0 }
 export const scan = { origin: { value: new T.Vector3() }, radius: { value: 0 }, alpha: { value: 0 } }
 export const dynLight = {
   pos: { value: new T.Vector3() },
@@ -20,7 +21,7 @@ export const speedFx = { value: 0 }
 // ============================================================================
 export const WEATHER_MOODS = {
   dusk: {
-    id: 'dusk', zh: '黄金薄暮', en: 'GOLDEN DUSK',
+    id: 'dusk', zh: '黄昏', en: 'GOLDEN DUSK',
     sunDir: [265, 138, -235],
     skyTop: [0.13, 0.23, 0.56], skyMid: [0.90, 0.47, 0.44], skyLow: [1.04, 0.77, 0.44],
     sunCol: [1.05, 0.82, 0.46], ambCol: [0.20, 0.24, 0.48],
@@ -28,7 +29,7 @@ export const WEATHER_MOODS = {
     night: 0.0, rain: 0.0,
   },
   noon: {
-    id: 'noon', zh: '晴空碧日', en: 'AZURE NOON',
+    id: 'noon', zh: '晴天', en: 'AZURE NOON',
     sunDir: [165, 315, -145],
     skyTop: [0.10, 0.42, 0.88], skyMid: [0.38, 0.74, 0.98], skyLow: [0.82, 0.96, 1.02],
     sunCol: [1.06, 1.00, 0.88], ambCol: [0.27, 0.41, 0.65],
@@ -36,7 +37,7 @@ export const WEATHER_MOODS = {
     night: 0.0, rain: 0.0,
   },
   sunset: {
-    id: 'sunset', zh: '绯红残阳', en: 'CRIMSON SUNSET',
+    id: 'sunset', zh: '日落', en: 'CRIMSON SUNSET',
     sunDir: [315, 68, -195],
     skyTop: [0.12, 0.11, 0.36], skyMid: [0.86, 0.26, 0.34], skyLow: [1.04, 0.49, 0.20],
     sunCol: [1.08, 0.54, 0.24], ambCol: [0.22, 0.16, 0.38],
@@ -44,7 +45,7 @@ export const WEATHER_MOODS = {
     night: 0.24, rain: 0.0,
   },
   storm: {
-    id: 'storm', zh: '雷暴星夜', en: 'STORM NIGHT',
+    id: 'storm', zh: '雷雨夜', en: 'STORM NIGHT',
     sunDir: [185, 195, -240],
     skyTop: [0.025, 0.055, 0.15], skyMid: [0.075, 0.145, 0.30], skyLow: [0.14, 0.24, 0.40],
     sunCol: [0.56, 0.72, 1.02], ambCol: [0.10, 0.16, 0.32],
@@ -126,6 +127,7 @@ export function paint(type) {
   return new T.ShaderMaterial({
     uniforms: {
       t: time,
+      uOperation: operationLight,
       ...params,
       ...atmosphere,
       trail,
@@ -154,7 +156,7 @@ ${displacement}
 #endif
 gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
     fragmentShader: `uniform vec4 trail[10];
-uniform float t,reflecting,reflFade,scanRadius,scanAlpha,livery,uOverdrive,uDynInt,uNight,uRain,uLightning;
+uniform float uOperation,t,reflecting,reflFade,scanRadius,scanAlpha,livery,uOverdrive,uDynInt,uNight,uRain,uLightning;
 uniform vec3 scanOrigin,uDynPos,uDynCol,uSkyTop,uSkyMid,uSkyLow,uSunCol,uAmbCol,uFogAir,uFogMist;
 uniform mat4 projectionMatrix;
 uniform sampler2D cliff,mirrorTex,heavens,bankTex,brush;
@@ -172,7 +174,7 @@ vec3 norm=normalize(N);
 float l=dot(norm,L);
 float shadow=0.;
 #if STYLE != 3 && STYLE != 4
-if(reflecting<.5){
+if(reflecting<.5&&uOperation<.5){
  vec3 sc=(lightVP*vec4(P+norm*.24,1.)).xyz*.5+.5;
  float ed=max(abs(sc.x-.5),abs(sc.y-.5));
  if(ed<.498&&sc.z<1.&&sc.z>0.){
@@ -484,7 +486,7 @@ c=mix(c,mix(c*.22,vec3(.024,.030,.072),.65),archSeal);
 #endif
 #endif
 #if STYLE != 3
-if(uDynInt>.01&&reflecting<.5){
+if(uDynInt>.01&&reflecting<.5&&uOperation<.5){
  vec3 dl=uDynPos-P;
  float dl2=dot(dl,dl);
  if(dl2<14400.){
@@ -493,7 +495,7 @@ if(uDynInt>.01&&reflecting<.5){
   c+=uDynCol*atten*ndl;
  }
 }
-if(scanAlpha>.005){
+if(scanAlpha>.005&&uOperation<.5){
  float sd=distance(P,scanOrigin);
  float band=1.-smoothstep(0.,10.,abs(sd-scanRadius));
  float trailBand=smoothstep(scanRadius-36.,scanRadius,sd)*step(sd,scanRadius);
@@ -509,6 +511,26 @@ vec3 mieHalo=uSunCol*(.92*pow(sunAlign,3.2)+.55*pow(sunAlign,11.))*(1.-.52*uNigh
 vec3 air=skyAir+mieHalo*(1.-.35*uRain);
 air+=vec3(.35,.50,.82)*uLightning*.52;
 c=mix(c,air,clamp(haze,0.,.86));
+#endif
+#if STYLE == 5 || STYLE == 0
+if(uOperation>.5){
+ // Keep the same enamel response as open-world flight, and make the
+ // underside pick up cool caustics or hot reflected light over the furnace.
+ float forge=step(1.5,uOperation)*(1.-step(2.5,uOperation));
+ float bounce=(.68+.32*sin(P.y*2.2+P.z*.10+t*2.))*max(0.,-norm.y);
+ vec3 lightTint=mix(vec3(.05,.63,.85),vec3(1.,.22,.035),forge);
+ if(uOperation>2.5){
+   lightTint=vec3(.24,.7,.98);
+   bounce=max(0.,-norm.y)*.68;
+   c+=vec3(.13,.9,.65)*pow(1.-abs(dot(norm,v)),3.)*max(0.,norm.y);
+ }
+ c+=lightTint*(bounce*.38+.08*pow(1.-abs(dot(norm,v)),2.));
+ vec3 a=max(c*.87,vec3(0.));
+ vec3 display=clamp((a*(2.51*a+.03))/(a*(2.43*a+.59)+.14),0.,1.);
+ display=clamp(mix(vec3(dot(display,vec3(.299,.587,.114))),display,1.15),0.,1.);
+ display=mix(display,smoothstep(vec3(0.),vec3(1.),display),.12);
+ c=sRGBTransferEOTF(vec4(display,1.)).rgb;
+}
 #endif
 gl_FragColor=vec4(c+(grain-.5)*.010,1.);
 }`,

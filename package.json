@@ -6,13 +6,24 @@
   "description": "破空 · 断谷自由域 (InkRun / Skybreak) — Cel-shaded 3D Mecha Flight & Action Sandbox built with Three.js & WebGL 2",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs && node tools/operation-map.mjs",
+    "test:browser": "npm run build && node tools/contacts.mjs && node tools/combat-smoke.mjs && node tools/flight-smoke.mjs && npm run test:operations",
+    "test:quality": "node tools/quality.mjs && node tools/operation-quality.mjs",
+    "test:quarry": "node tools/operation-smoke.mjs --quarry",
+    "test:squid": "node tools/operation-smoke.mjs --squid",
+    "test:shaft": "node tools/operation-smoke.mjs --shaft",
+    "test:reaction": "node tools/operation-smoke.mjs --reaction",
+    "test:duration": "node tools/operation-smoke.mjs --duration",
+    "test:balance": "node tools/operation-smoke.mjs --balance",
+    "test:operations": "node tools/operation-smoke.mjs && node tools/operation-offline.mjs && node tools/music-smoke.mjs"
   },
   "dependencies": {
     "three": "0.187.0",
     "three-mesh-bvh": "0.10.1"
   },
   "devDependencies": {
-    "vite": "8.4.3"
+    "vite": "8.4.3",
+    "playwright": "1.65.1"
   }
 }

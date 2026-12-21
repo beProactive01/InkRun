@@ -1,3 +1,5 @@
+import { RELOAD_START, RELOAD_END, quickReloadReady } from './combat.js'
+
 // Iconic Floating Mecha Telemetry HUD (evolved from v5's angled comic-mecha console)
 // Combines the signature floating HP/Magazine/Energy/Radar cluster with clean modern layout,
 // dynamic ADS reticle, contextual radio banner, and AAA tactical overlays.
@@ -31,7 +33,7 @@ export function cockpit(c, w, h, data) {
     missileCool = 0, combatMode = 'gun', activeSlot = 1, slot1Label = 'PULSE', slot2Label = 'PHASE BLADE', missionPhase = 1,
     bossHpPct = 1, bossAlive = true, bossPhase = 1,
     overdriveCharge = 0, overdriveTime = 0, overdriveMax = 10, styleScore = 0,
-    activeTrial = null, activeBounty = null, activeArena = null, activeWorldEvent = null,
+    activeChapter = null, operation = null, activeTrial = null, activeBounty = null, activeArena = null, activeWorldEvent = null,
     activeBossInfo = null, wingCool = 0, wingActive = true, orbitalCool = 0,
     frameTag = '', activeContractText = '', weatherLabel = '',
     offscreenArrows = [], sniperWarning = false, hackInfo = null,
@@ -88,14 +90,18 @@ export function cockpit(c, w, h, data) {
   // =========================================================================
   let objShort = ''
   let objCol = amber
-  if (activeArena) {
+  if (operation) {
+    objShort = operation.task
+    objCol = operation.color
+  } else if (activeArena) {
     const rem = activeArena.squad.filter(f => f.o.visible).length
+    const mode = activeArena.isGauntlet ? '连战' : '守卫战'
     objShort = activeArena.intermission > 0
-      ? `死斗 W${activeArena.wave} 完成 · ${activeArena.intermission.toFixed(1)}s`
-      : `死斗 W${activeArena.wave} · 剩余 ${rem}`
+      ? `${mode} W${activeArena.wave} 完成 · ${activeArena.intermission.toFixed(1)}s`
+      : `${mode} W${activeArena.wave} · 剩余 ${rem}`
     objCol = pink
   } else if (activeTrial) {
-    objShort = `竞速 ${activeTrial.nextIdx}/${activeTrial.course.rings.length} · ${activeTrial.elapsed.toFixed(1)}s`
+    objShort = activeTrial.nextIdx ? `竞速 ${activeTrial.nextIdx}/${activeTrial.course.rings.length} · ${activeTrial.elapsed.toFixed(2)}s` : '穿过首环开始计时'
     objCol = '#52ffff'
   } else if (activeBounty) {
     const rem = activeBounty.squad.filter(f => f.o.visible).length
@@ -104,16 +110,16 @@ export function cockpit(c, w, h, data) {
   } else if (activeWorldEvent && (activeWorldEvent.kind === 'supply' || activeWorldEvent.kind === 'surge')) {
     objShort = activeWorldEvent.kind === 'supply'
       ? `空投争夺 · ${Math.ceil(activeWorldEvent.ttl)}s`
-      : `晶脉涌动 2×晶核 · ${Math.ceil(activeWorldEvent.ttl)}s`
+      : `晶核双倍掉落 · ${Math.ceil(activeWorldEvent.ttl)}s`
     objCol = '#ffdf48'
   } else if (nearHub) {
-    objShort = '安全泊位 · [G] 机库'
+    objShort = '安全区 · [G] 机库'
     objCol = blue
   } else if (missionPhase === 2) {
-    objShort = `击坠轨道守卫者 (P${bossPhase}/3)`
+    objShort = `击毁大坝守卫 (P${bossPhase}/3)`
     objCol = pink
   } else if (missionPhase === 3) {
-    objShort = '流域解放 · 自由探索'
+    objShort = activeChapter?.relay ? '前往' + activeChapter.zh : '自由探索'
     objCol = blue
   } else {
     objShort = `中继塔 ${relaysCleared}/${relaysTotal}`
@@ -127,18 +133,30 @@ export function cockpit(c, w, h, data) {
   text('·', 344, 88, 28, ice, 'center', 0)
   text(objShort, 362, 89, 24, objCol, 'left', 5, 225)
 
+  if (activeTrial) {
+    const { course, precise, goal, nextIdx } = activeTrial
+    shape([75, 119, 509, 119, 497, 160, 63, 160], plate, black, 3)
+    text(`金牌 ≤ ${course.parTime}s`, 90, 147, 21, amber, 'left', 4, 138)
+    const target = nextIdx ? `精准 ${precise}/${course.rings.length}` : '瞄准金色内圈'
+    text(target, 252, 147, 21, precise >= goal ? amber : paper, 'left', 4, 142)
+    for (let i = 0; i < goal; i++) {
+      c.fillStyle = i < precise ? amber : '#587281'
+      c.fillRect(412 + 12 * i, 132, 8, 16)
+    }
+  }
+
   // Boss / Sub-Boss Bar (with Destiny-2 Resonance Shield Immunity & DPS Window telemetry!)
-  const bossCard = activeBossInfo || (missionPhase === 2 && bossAlive && !activeTrial ? { name: '轨道守卫者', pct: bossHpPct, phase: bossPhase, isFinal: true } : null)
+  const bossCard = activeBossInfo || (missionPhase === 2 && bossAlive && !activeTrial ? { name: '大坝守卫', pct: bossHpPct, phase: bossPhase, isFinal: true } : null)
   if (bossCard) {
     const isImm = (bossCard.resOrbs || 0) > 0
     const isDps = (bossCard.dpsWindowT || 0) > 0
-    const bStroke = isImm ? '#ffdf48' : isDps ? '#52ffff' : pink
+    const bStroke = isImm ? '#ffdf48' : isDps || (bossCard.ally && bossCard.pct > .27) ? '#52ffff' : pink
     shape([74, 122, 608, 122, 594, 178, 62, 178], plate, bStroke, 3)
-    const stateTag = isImm ? `✦ 免疫 · 击破 ${bossCard.resOrbs} 枚信标` : isDps ? `⚡ 爆发窗口 ${bossCard.dpsWindowT.toFixed(1)}s` : `${Math.ceil(bossCard.pct * 100)}%`
+    const stateTag = isImm ? `击破 ${bossCard.resOrbs} 个${bossCard.shieldName || '护盾节点'}` : isDps ? `护盾关闭 ${bossCard.dpsWindowT.toFixed(1)}s` : `${bossCard.ally ? Math.floor(bossCard.pct * 100) : Math.ceil(bossCard.pct * 100)}%`
     text(`${bossCard.name}${bossCard.isFinal ? '  P' + bossCard.phase + '/3' : ''}`, 90, 148, 21, paper, 'left', 4, 320)
     text(stateTag, 582, 148, 19, isImm ? '#ffdf48' : isDps ? '#52ffff' : amber, 'right', 4, 240)
     c.fillStyle = '#080e16'; c.fillRect(86, 158, 496, 11)
-    c.fillStyle = isImm ? '#ffcf38' : isDps ? '#52ffff' : gradient(86, 496, amber, pink)
+    c.fillStyle = bossCard.ally ? bStroke : isImm ? '#ffcf38' : isDps ? '#52ffff' : gradient(86, 496, amber, pink)
     c.fillRect(86, 158, 496 * Math.max(0, Math.min(1, bossCard.pct)), 11)
   } else if (activeContractText && !activeTrial && !radioText) {
     shape([74, 120, 540, 120, 528, 154, 62, 154], '#0e1e2cd8', black, 3)
@@ -209,7 +227,7 @@ export function cockpit(c, w, h, data) {
       c.restore()
     }
   }
-  if (sniperWarning) text('! SNIPER LOCK !', 0, -68, 22, pink, 'center', 5)
+  if (sniperWarning) text('狙击手瞄准了你', 0, -68, 22, pink, 'center', 5)
 
   // Dynamic Hit-Marker X-Ticks (White = Hit, Gold = CRIT/Stagger, Double Crimson = KILL!)
   if (hitMark && hitMark.t > 0) {
@@ -224,8 +242,8 @@ export function cockpit(c, w, h, data) {
       line([sx * d0, sy * d0, sx * d1, sy * d1], black, isKill ? 7 : 5.5)
       line([sx * d0, sy * d0, sx * d1, sy * d1], col, isKill ? 4 : 2.8)
     }
-    if (isKill) text('KILL', 0, 56, 17, '#ff4874', 'center', 4, 120, true)
-    else if (isCrit) text('CRIT', 0, 56, 16, '#ffcf33', 'center', 4, 120, true)
+    if (isKill) text('击毁', 0, 56, 17, '#ff4874', 'center', 4, 120, true)
+    else if (isCrit) text('暴击', 0, 56, 16, '#ffcf33', 'center', 4, 120, true)
     c.restore()
   }
 
@@ -247,20 +265,20 @@ export function cockpit(c, w, h, data) {
     const bw = 200, bh = 12, bx = -bw * 0.5, by = 68
     c.fillStyle = 'rgba(8,14,22,0.88)'; c.fillRect(bx - 3, by - 3, bw + 6, bh + 6)
     c.strokeStyle = black; c.lineWidth = 3; c.strokeRect(bx - 3, by - 3, bw + 6, bh + 6)
-    // Sweet-spot zone (0.42 .. 0.64)
+    // Share the highlighted interval with the input handler.
     c.fillStyle = activeReloadFail ? 'rgba(255,60,90,0.35)' : 'rgba(255,207,51,0.52)'
-    c.fillRect(bx + bw * 0.42, by, bw * 0.22, bh)
+    c.fillRect(bx + bw * RELOAD_START, by, bw * (RELOAD_END - RELOAD_START), bh)
     c.fillStyle = '#42d7f6'
     c.fillRect(bx, by + 3, bw * p, bh - 6)
     // Moving white cursor tick
     c.fillStyle = '#ffffff'
     c.fillRect(bx + bw * p - 3, by - 5, 6, bh + 10)
     if (!activeReloadFail) {
-      const inZone = p >= 0.40 && p <= 0.66
-      text(inZone ? '[R] 完美快装!' : '[R] 主动换弹', 0, by + 33, 17, inZone ? '#ffcf33' : ice, 'center', 4)
+      const inZone = quickReloadReady(p)
+      text(inZone ? '[R] 快速换弹！' : '等光标进入黄区', 0, by + 33, 17, inZone ? '#ffcf33' : ice, 'center', 4)
     }
   } else if (overchargedMag && !isBlade) {
-    text('⚡ 超能弹匣 +25%', 0, 82, 16, '#ffcf33', 'center', 4, 220, true)
+    text('本弹匣伤害 +25%', 0, 82, 16, '#ffcf33', 'center', 4, 220, true)
   }
   // Live Division/Destiny Active Build Buff Pills below reticle (only shown when procced!)
   if (activeBuffs && activeBuffs.length > 0) {
@@ -341,14 +359,14 @@ export function cockpit(c, w, h, data) {
     text('/ ' + reserve, 1412, 1114, 36, amber, 'left', 6, 126, true)
     if (loading > 0) {
       const prog = Math.max(0, Math.min(1, 1 - loading / Math.max(0.1, reloadTime)))
-      text('RELOADING', 1318, 1149, 21, blue, 'left', 5, 145, true)
+      text('换弹中', 1318, 1149, 21, blue, 'left', 5, 145, true)
       c.fillStyle = '#081018'; c.fillRect(1454, 1134, 96, 10)
       c.fillStyle = blue; c.fillRect(1454, 1134, 96 * prog, 10)
     } else {
       text(weaponName, 1318, 1149, 22, amber, 'left', 5, 225, true)
     }
   } else {
-    text(slash > 0 ? `COMBO ${slashCombo + 1}/3` : 'PHASE BLADE', 1308, 1112, 42, '#52ffff', 'left', 7, 240, true)
+    text(slash > 0 && !operation ? `连击 ${slashCombo + 1}/3` : '光刃', 1308, 1112, 42, '#52ffff', 'left', 7, 240, true)
     text('左键挥刃 · [1] 切回枪械', 1314, 1148, 21, ice, 'left', 5, 240)
   }
 
@@ -392,9 +410,9 @@ export function cockpit(c, w, h, data) {
   // Sleek Overdrive bar tucked cleanly below the rail
   c.fillStyle = '#09131d'; c.fillRect(1306, 1236, 250, 9)
   c.fillStyle = overdriveTime > 0 ? '#ff46a0' : odReady ? '#ffcf33' : '#36f4ff'
-  c.fillRect(1306, 1236, 250 * odPct, 9)
+  c.fillRect(1306, 1236, 250 * (operation ? operation.progress : odPct), 9)
   if (odReady) {
-    text(overdriveTime > 0 ? `OVERDRIVE ${overdriveTime.toFixed(1)}s` : '[V] 破空超载就绪', 1431, 1274, 21, '#ffcf33', 'center', 5, 260)
+    text(overdriveTime > 0 ? `超载 ${overdriveTime.toFixed(1)}s` : '[V] 超载就绪', 1431, 1274, 21, '#ffcf33', 'center', 5, 260)
   }
 
   // 3 Diamond Status Nodes (Roll / Boost / Missile-or-Slash)
@@ -442,9 +460,9 @@ export function cockpit(c, w, h, data) {
   }
   const wingTxt = wingActive ? (wingCool > 0 ? `[Z] 僚机 ${wingCool.toFixed(0)}s` : '[Z] 僚机就绪') : ''
   const flareTxt = flareCool > 0 ? `[Q] 热诱弹 ${flareCool.toFixed(1)}s` : '[Q] 热诱弹就绪'
-  const orbTxt = orbitalCool > 0 ? `[X] 舰炮 ${orbitalCool.toFixed(0)}s` : '[X] 轨道舰炮就绪'
-  const statusTag = muted ? '[MUTED]' : `${flareTxt} · ${orbTxt}${wingTxt ? ' · ' + wingTxt : ''}`
-  if (statusTag) text(statusTag, 2610, 1402, 18, flareCool <= 0 ? amber : ice, 'right', 5, 560, true)
+  const orbTxt = orbitalCool > 0 ? `[X] 舰炮 ${orbitalCool.toFixed(0)}s` : '[X] 母舰炮击就绪'
+  const statusTag = operation ? operation.status : muted ? '[静音]' : `${flareTxt} · ${orbTxt}${wingTxt ? ' · ' + wingTxt : ''}`
+  if (statusTag && !activeTrial) text(statusTag, 2610, 1402, 18, flareCool <= 0 ? amber : ice, 'right', 5, 560, true)
   c.restore()
 
   // =========================================================================
@@ -465,7 +483,7 @@ export function cockpit(c, w, h, data) {
     const blink = Math.sin(performance.now() * 0.014) > -0.2
     if (blink) {
       pill(X - 220, H * 0.5 - 152, 440, 38, 'rgba(84, 38, 10, 0.88)', amber, 2.5)
-      text('⚠ RADAR LOCK // 敌方火控锁定中！', X, H * 0.5 - 126, 20, amber, 'center', 4, 420, true)
+      text('⚠ 敌人正在锁定你！', X, H * 0.5 - 126, 20, amber, 'center', 4, 420, true)
     }
   }
   if (paintedLocks && paintedLocks.length > 0) {
@@ -485,7 +503,7 @@ export function cockpit(c, w, h, data) {
       c.restore()
       text(`LOCK #${i + 1}`, lx, ly - r - 8, 17, '#ffcf33', 'center', 4)
     }
-    text(`SALVO LOCK ×${paintedLocks.length}  [松开 E 齐射]`, X, H * 0.5 + 112, 22, '#ffcf33', 'center', 4)
+    text(`锁定目标 ×${paintedLocks.length}  [松开 E 齐射]`, X, H * 0.5 + 112, 22, '#ffcf33', 'center', 4)
   }
 
   if (hackInfo) {
@@ -494,12 +512,12 @@ export function cockpit(c, w, h, data) {
       arc(hx, hy, 44, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * hackInfo.prog, '#52ffff', 7)
       arc(hx, hy, 44, 0, Math.PI * 2, 'rgba(82,255,255,0.22)', 3)
       pill(hx - 120, hy - 82, 240, 34, 'rgba(8, 22, 34, 0.92)', '#52ffff', 2.5)
-      text(`电磁骇入过载 ${Math.round(hackInfo.prog * 100)}%`, hx, hy - 58, 20, '#52ffff', 'center', 4, 226)
+      text(`正在入侵 ${Math.round(hackInfo.prog * 100)}%`, hx, hy - 58, 20, '#52ffff', 'center', 4, 226)
     } else {
       const pulse = 1 + Math.sin(performance.now() * 0.012) * 0.08
       diamond(hx, hy, 34 * pulse, 'rgba(255, 207, 51, 0.20)', '#ffcf33', 3)
       pill(hx - 126, hy - 74, 252, 34, 'rgba(10, 20, 32, 0.92)', '#ffcf33', 2.5)
-      text('[F] 贴近骇入过载 (2×赏金)', hx, hy - 50, 19, '#ffcf33', 'center', 4, 240)
+      text('[F] 入侵中继塔 · 双倍合金', hx, hy - 50, 19, '#ffcf33', 'center', 4, 240)
     }
   }
 
@@ -509,14 +527,14 @@ export function cockpit(c, w, h, data) {
     diamond(ex, ey, 36 * pulse, 'rgba(66, 215, 246, 0.22)', '#52ffff', 3.5)
     diamond(ex, ey, 22 * pulse, 'rgba(255, 207, 51, 0.25)', '#ffcf33', 2.5)
     pill(ex - 96, ey - 72, 192, 34, 'rgba(8, 18, 28, 0.92)', '#52ffff', 2.5)
-    text('[F] 破空处决', ex, ey - 48, 21, '#52ffff', 'center', 4, 184)
+    text('[F] 终结', ex, ey - 48, 21, '#52ffff', 'center', 4, 184)
   }
 
   if (bulletTime > 0.05) {
     c.save()
     c.globalAlpha = Math.min(1, bulletTime * 1.6)
     pill(X - 165, 146, 330, 40, 'rgba(8, 26, 40, 0.86)', '#52ffff', 2.5)
-    text('BULLET TIME // 极限闪避', X, 174, 22, '#52ffff', 'center', 4, 310, true)
+    text('极限闪避', X, 174, 22, '#52ffff', 'center', 4, 310, true)
     c.restore()
   }
 

@@ -4,9 +4,13 @@ import {
   DIFFICULTIES, CHASSIS_FRAMES, WEAPONS, CORE_MODULES, LIVERIES, UPGRADE_DEFS, CHAPTERS, BOUNTY_DEFS,
   ACHIEVEMENT_DEFS, CONTRACT_POOL, APEX_RAID_DEF, GAUNTLET_DEF, ENEMY_BESTIARY, LORE_LOGS, REGION_TIERS, RELIC_VAULTS,
   ELEMENTS, BRAND_SETS, EXOTIC_CORES, BUILD_TEMPLATES, STORY_CHARACTERS,
-  getPilotRank, getCurrentChapter, getBuildSummary, getStats, ensureContracts, canAfford, spend, saveProgress, resetProgress,
+  getPilotRank, getCurrentChapter, damCleared, getBuildSummary, getStats, ensureContracts, canAfford, spend, saveProgress, resetProgress,
 } from './progression.js'
 import { REGIONS, RELAY_SITES, SUB_BOSS_SITES, TRIAL_COURSES } from './world.js'
+import { OPERATIONS, COURSE_VERSION, operationPayout, operationCheckpoint } from './instance-content.js'
+import { STORY_ARC, getStoryClues, getGuidedNextStep } from './story-arc.js'
+import { creatureCount, openCreatureGuide } from './creature-guide.js'
+import { precisionGoal } from './trials.js'
 import { GFX_PRESETS } from './quality.js'
 import { WEATHER_MOODS } from './ink.js'
 
@@ -33,7 +37,7 @@ const UP_ICO = {
 
 export function createHangar({
   state, pipeline, sfx, onApply, onFastTravel, onSetWaypoint,
-  onStartBounty, onStartTrial, onStartArena, onStopArena, onStartApexRaid, onStartGauntlet,
+  onStartOperation, onOpenDossier, onStartBounty, onStartTrial, onStopTrial, onStartArena, onStopArena, onStartApexRaid, onStartGauntlet,
   onSetQuality, onSetWeather, onSettingsChange, onImportSave, onReset, onClose,
 }) {
   const root = document.createElement('div')
@@ -43,7 +47,7 @@ export function createHangar({
     <div class="hg-shell">
       <div class="hg-top">
         <div class="hg-brand">
-          <span class="hg-tag">SKYARK HANGAR // 3D 实时整备</span>
+          <span class="hg-tag">SKYARK HANGAR // 3D 预览</span>
           <h1>破空机库 <small id="hg-rank" style="font-size:12px;color:#5ce8ff;margin-left:6px;-webkit-text-fill-color:#5ce8ff"></small></h1>
         </div>
         <div class="hg-res">
@@ -57,7 +61,8 @@ export function createHangar({
         <button class="hg-tab active" data-tab="upgrades">机架</button>
         <button class="hg-tab" data-tab="loadout">武装</button>
         <button class="hg-tab" data-tab="missions">战役</button>
-        <button class="hg-tab" data-tab="trials">图鉴</button>
+        <button class="hg-tab" data-tab="operations">剧情副本</button>
+        <button class="hg-tab" data-tab="trials">竞速 / 图鉴</button>
         <button class="hg-tab" data-tab="map">地图</button>
         <button class="hg-tab" data-tab="settings">设置</button>
       </div>
@@ -65,18 +70,29 @@ export function createHangar({
         <div class="hg-pane active" id="pane-upgrades"></div>
         <div class="hg-pane" id="pane-loadout"></div>
         <div class="hg-pane" id="pane-missions"></div>
+        <div class="hg-pane" id="pane-operations"></div>
         <div class="hg-pane" id="pane-trials"></div>
         <div class="hg-pane" id="pane-map"></div>
         <div class="hg-pane" id="pane-settings"></div>
       </div>
     </div>
     <div class="hg-stage-badge" id="hg-stage-badge">
-      <span>LIVE 3D BAY // 拖拽旋转</span>
-      <b id="hg-stage-name">破空原型 · 炽红原型</b>
+      <span>LIVE 3D BAY // 拖动旋转</span>
+      <b id="hg-stage-name">破空原型 · 红色</b>
       <small id="hg-stage-sub">脉冲步枪</small>
     </div>
   `
   document.body.appendChild(root)
+
+  let guide=null
+  function dismissGuide(){
+    guide?.dispose()
+    guide=null
+  }
+  function viewCreatures(id){
+    dismissGuide()
+    guide=openCreatureGuide(root,id,sfx,dismissGuide)
+  }
 
   let activeTab = 'upgrades'
   let selChassis = state.chassis || 'valkyrie'
@@ -88,6 +104,7 @@ export function createHangar({
   let activeEvent = null
   let activeBountyId = null
   let arenaRunning = false
+  let trialId = null
 
   const tabs = root.querySelectorAll('.hg-tab')
   tabs.forEach(btn => {
@@ -150,14 +167,14 @@ export function createHangar({
           </div>
           <div class="hg-insp-trait">${fr.trait}</div>
           <button class="hg-btn ${frEquipped ? 'done' : frUnlocked ? 'equip' : frCanBuy ? 'buy' : 'lock'}" id="hg-chassis-act" ${frEquipped || (!frUnlocked && !frCanBuy) ? 'disabled' : ''}>
-            ${frEquipped ? '当前出击机架 ✓' : frUnlocked ? '立即切换机架' : `制造解锁 · ${fmtCost(fr.cost)}`}
+            ${frEquipped ? '已装备 ✓' : frUnlocked ? '换用这台机架' : `解锁 · ${fmtCost(fr.cost)}`}
           </button>
         </div>
         <div class="hg-bars">
-          ${statBar('装甲耐久', fr.hpMul * 68, `${Math.round(fr.hpMul * 100)}%`)}
-          ${statBar('再生蓝盾', fr.shieldMul * 58, `${Math.round(fr.shieldMul * 100)}%`)}
-          ${statBar('推进极速', fr.spdMul * 78, `${Math.round(fr.spdMul * 100)}%`, 'amber')}
-          ${statBar('光刃战力', fr.bladeMul * 66, `${Math.round(fr.bladeMul * 100)}%`, 'pink')}
+          ${statBar('装甲值', fr.hpMul * 68, `${Math.round(fr.hpMul * 100)}%`)}
+          ${statBar('护盾值', fr.shieldMul * 58, `${Math.round(fr.shieldMul * 100)}%`)}
+          ${statBar('最高速度', fr.spdMul * 78, `${Math.round(fr.spdMul * 100)}%`, 'amber')}
+          ${statBar('光刃伤害', fr.bladeMul * 66, `${Math.round(fr.bladeMul * 100)}%`, 'pink')}
         </div>
       </div>
     `
@@ -188,10 +205,10 @@ export function createHangar({
 
     const relicCnt = (state.relicsFound || []).length
     pane.innerHTML = `
-      <div class="hg-sec-title"><span>机甲机架 · CHASSIS</span><b>LV.${rk.rank} ${rk.zh} · 伤害 +${Math.round(rk.bonus * 100)}% · 遗迹 ${relicCnt}/${RELIC_VAULTS.length}</b></div>
+      <div class="hg-sec-title"><span>机架选择 · CHASSIS</span><b>LV.${rk.rank} ${rk.zh} · 伤害 +${Math.round(rk.bonus * 100)}% · 遗迹 ${relicCnt}/${RELIC_VAULTS.length}</b></div>
       <div class="hg-tile-row">${tilesHtml}</div>
       ${inspectorHtml}
-      <div class="hg-sec-title"><span>核心改装 · UPGRADES</span><b>6 项系统 · 最高 LV.5</b></div>
+      <div class="hg-sec-title"><span>机甲升级 · UPGRADES</span><b>6 项 · 每项最高 5 级</b></div>
       <div class="hg-up-grid">${upHtml}</div>
     `
 
@@ -254,14 +271,14 @@ export function createHangar({
     // Division 2 Red / Blue / Yellow Core Tiers + Live Crit/Cooldown Summary + Presets!
     const activeSetHtml = bSum.activeSets.length
       ? bSum.activeSets.map(s => `<span class="hg-badge" style="border-color:${s.color};color:${s.color}">${s.zh.split('·')[0].trim()} ${s.tier}件✓</span>`).join(' ')
-      : `<span style="font-size:11px;color:#8ca9bf">装配 2 件同品牌芯片激活套装特效</span>`
+      : `<span style="font-size:11px;color:#8ca9bf">装上 2 枚同系列芯片即可获得套装加成</span>`
     const loadouts = state.loadouts || [null, null, null]
     const presetHtml = ['A', 'B', 'C'].map((lbl, idx) => {
       const sv = loadouts[idx]
       return `
         <div style="display:flex;align-items:center;gap:3px;background:rgba(12,24,40,.85);border:1px solid ${sv ? 'rgba(92,232,255,.45)' : 'rgba(255,255,255,.14)'};border-radius:6px;padding:3px 6px">
           <button class="hg-btn sm ${sv ? 'equip' : 'lock'}" data-ld-load="${idx}" ${sv ? '' : 'disabled'} style="padding:2px 6px;font-size:10px">${sv ? `方案${lbl}·${sv.tag}` : `方案${lbl}(空)`}</button>
-          <button class="hg-btn sm buy" data-ld-save="${idx}" title="保存当前配装到方案${lbl}" style="padding:2px 5px;font-size:10px">存</button>
+          <button class="hg-btn sm buy" data-ld-save="${idx}" title="把当前装备存为方案${lbl}" style="padding:2px 5px;font-size:10px">存</button>
         </div>
       `
     }).join('')
@@ -274,19 +291,19 @@ export function createHangar({
         <div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
             <b style="font-size:13.5px;color:#ffdf68">◈ ${bSum.archetype}</b>
-            <span class="hg-badge" style="color:#ff5c74;border-color:#ff5c74">红火 ${bSum.cores.red}</span>
-            <span class="hg-badge" style="color:#4cc0ff;border-color:#4cc0ff">蓝甲 ${bSum.cores.blue}</span>
-            <span class="hg-badge" style="color:#ffcf40;border-color:#ffcf40">黄技 ${bSum.cores.yellow}</span>
+            <span class="hg-badge" style="color:#ff5c74;border-color:#ff5c74">火力 ${bSum.cores.red}</span>
+            <span class="hg-badge" style="color:#4cc0ff;border-color:#4cc0ff">装甲 ${bSum.cores.blue}</span>
+            <span class="hg-badge" style="color:#ffcf40;border-color:#ffcf40">技能 ${bSum.cores.yellow}</span>
           </div>
           <div style="font-size:11px;color:#cbe5f6;margin-bottom:6px">
-            暴击 <b style="color:#ffcf54">${Math.round(liveSt.critChance * 100)}%</b> · 暴伤 <b style="color:#ff7894">${Math.round(liveSt.critDmg * 100)}%</b> · 技能冷却 <b style="color:#52f4ff">-${Math.round((1 - liveSt.skillHaste) * 100)}%</b>
+            暴击率 <b style="color:#ffcf54">${Math.round(liveSt.critChance * 100)}%</b> · 暴击伤害 <b style="color:#ff7894">${Math.round(liveSt.critDmg * 100)}%</b> · 技能冷却 <b style="color:#52f4ff">-${Math.round((1 - liveSt.skillHaste) * 100)}%</b>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">${activeSetHtml}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;justify-content:center">
           <div style="display:flex;gap:4px;flex-wrap:wrap">${presetHtml}</div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
-            <span style="font-size:10px;color:#8eddf0">流派一键套用:</span>${tplHtml}
+            <span style="font-size:10px;color:#8eddf0">推荐搭配</span>${tplHtml}
           </div>
         </div>
       </div>
@@ -321,15 +338,15 @@ export function createHangar({
           <div class="hg-insp-trait">${w.desc}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="hg-btn sm ${wEquipped1 ? 'done' : wUnlocked ? 'equip' : wCanBuy ? 'buy' : 'lock'}" id="hg-wep-act" ${wEquipped1 || (!wUnlocked && !wCanBuy) ? 'disabled' : ''}>
-              ${wEquipped1 ? '[1] 主武装 ✓' : wUnlocked ? '装入 [1] 主位' : `制造解锁 · ${fmtCost(w.unlockCost)}`}
+              ${wEquipped1 ? '[1] 主武器 ✓' : wUnlocked ? '设为 [1] 主武器' : `解锁 · ${fmtCost(w.unlockCost)}`}
             </button>
-            ${wUnlocked ? `<button class="hg-btn sm ${wEquipped2 ? 'done' : 'equip'}" id="hg-wep-act2" ${wEquipped2 ? 'disabled' : ''}>${wEquipped2 ? '[2] 副武装 ✓' : '装入 [2] 副位'}</button>` : ''}
+            ${wUnlocked ? `<button class="hg-btn sm ${wEquipped2 ? 'done' : 'equip'}" id="hg-wep-act2" ${wEquipped2 ? 'disabled' : ''}>${wEquipped2 ? '[2] 副武器 ✓' : '设为 [2] 副武器'}</button>` : ''}
           </div>
         </div>
         <div class="hg-bars">
           ${statBar('单发威力', pwrPct, `${Math.round(w.damage * w.pellets * 20)}`, 'amber')}
-          ${statBar('射速频率', rpmPct, `${Math.round(1 / w.fireRate)}/s`)}
-          ${statBar('弹丸初速', Math.min(100, (w.speed / 440) * 100), `${w.speed}m/s`, 'pink')}
+          ${statBar('射速', rpmPct, `${Math.round(1 / w.fireRate)}/s`)}
+          ${statBar('弹速', Math.min(100, (w.speed / 440) * 100), `${w.speed}m/s`, 'pink')}
         </div>
       </div>
     `
@@ -356,7 +373,7 @@ export function createHangar({
       return `
         <div class="hg-mchip ${eq ? 'on' : ''} ${!un ? 'lock' : ''}" data-mod="${m.id}" style="border-left:3px solid ${br?.color || '#52f4ff'}">
           <b>${m.zh}</b>
-          <small style="color:${eq ? '#ffdf68' : br?.color || '#8eddf0'}">${br?.zh.split('·')[0].trim() || ''} · ${eq ? '已装 ✓' : un ? '待装' : fmtCost(m.cost)}</small>
+          <small style="color:${eq ? '#ffdf68' : br?.color || '#8eddf0'}">${br?.zh.split('·')[0].trim() || ''} · ${eq ? '已装 ✓' : un ? '未装' : fmtCost(m.cost)}</small>
         </div>
       `
     }).join('')
@@ -373,11 +390,11 @@ export function createHangar({
       return `<button class="hg-sw-btn ${eq ? 'on' : ''} ${!un ? 'lock' : ''}" data-liv="${l.id}" title="${l.name} (${fmtCost(l.cost)})" style="background:${l.swatch}"></button>`
     }).join('')
 
-    const secName = secId === 'blade' ? '相位光刃' : (WEAPONS[secId]?.zh || '相位光刃')
+    const secName = secId === 'blade' ? '光刃' : (WEAPONS[secId]?.zh || '光刃')
     pane.innerHTML = `
       ${buildBanner}
       <div class="hg-sec-title">
-        <span>双武装库 · DUAL SLOTS</span>
+        <span>主副武器 · DUAL SLOTS</span>
         <b style="display:flex;align-items:center;gap:8px">
           <span>[1] ${WEAPONS[state.primary]?.zh || '脉冲步枪'}</span>
           <span style="color:#52f4ff">[2] ${secName}</span>
@@ -386,15 +403,15 @@ export function createHangar({
       </div>
       <div class="hg-wep-grid">${wepGrid}</div>
       ${wepInsp}
-      <div class="hg-sec-title"><span style="color:#ffcf40">✦ 异域核心 · EXOTIC CORE (限装 1 件)</span><b>${bSum.exotic ? bSum.exotic.zh : '未装配'}</b></div>
+      <div class="hg-sec-title"><span style="color:#ffcf40">✦ 特殊核心 · EXOTIC CORE (限装 1 件)</span><b>${bSum.exotic ? bSum.exotic.zh : '未装配'}</b></div>
       <div class="hg-chip-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${exGrid}</div>
       <div class="hg-chip-tip" style="border-color:rgba(255,207,64,.45)">
         <span><b style="color:#ffdf68">✦ ${activeEx.zh}</b>：${activeEx.desc}</span>
         <button class="hg-btn sm ${exEq ? 'equip' : exUn ? 'equip' : exOk ? 'buy' : 'lock'}" id="hg-ex-act" ${!exUn && !exOk ? 'disabled' : ''}>
-          ${exEq ? '卸下' : exUn ? '装备异域' : `锻造 ${fmtCost(activeEx.cost)}`}
+          ${exEq ? '卸下' : exUn ? '装备核心' : `解锁 ${fmtCost(activeEx.cost)}`}
         </button>
       </div>
-      <div class="hg-sec-title"><span>品牌套装芯片 · BRAND MODS</span><b>槽位 ${(state.equippedModules || []).length}/${maxSlots} · 2件/3件激活套装</b></div>
+      <div class="hg-sec-title"><span>套装芯片 · BRAND MODS</span><b>槽位 ${(state.equippedModules || []).length}/${maxSlots} · 2 件、3 件各有加成</b></div>
       <div class="hg-chip-grid">${modGrid}</div>
       <div class="hg-chip-tip">
         <div style="flex:1;min-width:0">
@@ -405,10 +422,10 @@ export function createHangar({
           ${chEq ? '卸下' : chUn ? '装配' : `解锁 ${fmtCost(activeChip.cost)}`}
         </button>
       </div>
-      <div class="hg-sec-title"><span>清漆涂装 · LIVERY</span><b>${curLiv.name}</b></div>
+      <div class="hg-sec-title"><span>机甲涂装 · LIVERY</span><b>${curLiv.name}</b></div>
       <div class="hg-swatch-bar">
         ${swatchBtns}
-        <span style="margin-left:auto;font-size:11px;color:#8eddf0">点击色块实时喷涂右侧机甲</span>
+        <span style="margin-left:auto;font-size:11px;color:#8eddf0">点击色块更换机甲颜色</span>
       </div>
     `
 
@@ -555,11 +572,11 @@ export function createHangar({
     const pane = root.querySelector('#pane-missions')
     const curCh = getCurrentChapter(state)
     const rels = state.relaysCleared || [], subs = state.subBossesCleared || []
-    const isChDone = ch => ch.id === 5 ? (state.bossKills || 0) > 0 : (!ch.relay || rels.includes(ch.relay)) && (!ch.subBoss || subs.includes(ch.subBoss))
+    const isChDone = ch => ch.id === 5 ? damCleared(state) : (!ch.relay || rels.includes(ch.relay)) && (!ch.subBoss || subs.includes(ch.subBoss))
     const viewCh = CHAPTERS.find(c => c.id === (selChapterId || (curCh.id <= 8 ? curCh.id : 8))) || CHAPTERS[0]
     const chPills = CHAPTERS.map(ch => {
       const done = isChDone(ch), cur = ch.id === curCh.id, sel = ch.id === viewCh.id
-      return `<button class="hg-btn sm ${sel ? 'buy' : done ? 'done' : cur ? 'equip' : 'lock'}" data-ch="${ch.id}" style="padding:4px 8px;font-size:10.5px">${done ? '✓ ' : cur ? '★ ' : ''}OP0${ch.id}</button>`
+      return `<button class="hg-btn sm ${sel ? 'buy' : done ? 'done' : cur ? 'equip' : 'lock'}" data-ch="${ch.id}" style="padding:4px 8px;font-size:10.5px">${done ? '✓ ' : cur ? '★ ' : ''}第${ch.id}章</button>`
     }).join('')
 
     const logEntries = (state.storyLog || []).slice(-4).reverse().map(lg => {
@@ -592,7 +609,7 @@ export function createHangar({
         <div class="hg-row-card">
           <div style="min-width:0">
             <b style="font-size:13px;color:#fff9ec;display:block">${b.name.replace('悬赏 · ', '')}</b>
-            <small style="font-size:10.5px;color:#ffcf54">+${Math.round(b.rewardAlloy * mul)}◆ +${b.rewardCores}✦ · ${b.region.toUpperCase()}</small>
+            <small style="font-size:10.5px;color:#ffcf54">+${Math.round(b.rewardAlloy * mul)}◆ +${b.rewardCores}✦ · ${REGIONS.find(r => r.id === b.region)?.zh || '附近'}</small>
           </div>
           <button class="hg-btn sm ${isAct ? 'done' : 'buy'}" data-bounty="${b.id}" ${isAct ? 'disabled' : ''}>${isAct ? '追踪中' : '接取'}</button>
         </div>
@@ -600,38 +617,38 @@ export function createHangar({
     }).join('')
 
     pane.innerHTML = `
-      <div class="hg-sec-title"><span>《天幕协议》主线行动 · STORY OPERATIONS</span><b>${curCh.code} · ACT ${viewCh.act}</b></div>
+      <div class="hg-sec-title"><span>主线任务 · STORY OPERATIONS</span><b>${curCh.id <= CHAPTERS.length ? curCh.code : '主线已通关'}</b></div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">${chPills}</div>
       <div class="hg-inspector" style="grid-template-columns:1fr;margin-bottom:10px;padding:11px 13px;gap:6px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>
             <b style="font-size:14px;color:#fff9ec">${viewCh.code} · ${viewCh.zh}</b>
-            <span class="hg-badge" style="margin-left:6px;color:#ffcf54;border-color:#ffcf54">推荐配装: ${viewCh.recommendBuild || '均衡流'}</span>
+            <span class="hg-badge" style="margin-left:6px;color:#ffcf54;border-color:#ffcf54">推荐装备　${viewCh.recommendBuild || '均衡搭配'}</span>
           </div>
-          <button class="hg-btn sm buy" id="hg-op-deploy">跃迁出击此行动 ▶</button>
+          <button class="hg-btn sm buy" id="hg-op-deploy">前往任务区域 ▶</button>
         </div>
         <div style="font-size:11.5px;color:#d6e9f8;line-height:1.5">${viewCh.desc}</div>
         <div style="font-size:11px;color:#ffdf68;background:rgba(255,196,48,.10);border-left:3px solid #ffcf40;padding:5px 8px;border-radius:4px">${viewCh.mechanic || ''}</div>
-        ${logEntries ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(92,232,255,.22)"><div style="font-size:10px;color:#6fe4ff;letter-spacing:1px;margin-bottom:3px">COMMS ARCHIVE // 已破译剧情通讯</div>${logEntries}</div>` : ''}
+        ${logEntries ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(92,232,255,.22)"><div style="font-size:10px;color:#6fe4ff;letter-spacing:1px;margin-bottom:3px">COMMS ARCHIVE // 最近通讯</div>${logEntries}</div>` : ''}
       </div>
-      <div class="hg-sec-title"><span>终局副本与突袭 · ENDGAME</span><b>命运式高难挑战</b></div>
+      <div class="hg-sec-title"><span>开放世界挑战 · ENDGAME</span><b>守卫 / 连战 / 突袭</b></div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
         <div class="hg-row-card pink">
-          <div><b style="font-size:14px;color:#fff9ec">苍穹死斗 · 无尽波次</b><small style="display:block;font-size:11px;color:#8eddf0">最高纪录 WAVE ${state.arenaBestWave || 0} · 每 5 波巨像首领</small></div>
-          <button class="hg-btn ${arenaRunning ? 'equip' : 'buy'}" id="hg-arena-btn">${arenaRunning ? '中止死斗' : '启动死斗'}</button>
+          <div><b style="font-size:14px;color:#fff9ec">无尽守卫战</b><small style="display:block;font-size:11px;color:#8eddf0">最高通过 ${state.arenaBestWave || 0} 波 · 每 5 波出现攻城舰</small></div>
+          <button class="hg-btn ${arenaRunning ? 'equip' : 'buy'}" id="hg-arena-btn">${arenaRunning ? '结束挑战' : '开始守卫'}</button>
         </div>
         <div class="hg-row-card violet">
-          <div><b style="font-size:14px;color:#fff9ec">苍穹试炼 · 3连战 Boss-Rush</b><small style="display:block;font-size:11px;color:#d296ff">已通关 ${state.career?.gauntletClears || 0} 次 · 赏金 +900◆ +12✦</small></div>
-          <button class="hg-btn buy" id="hg-gauntlet-btn">开始试炼</button>
+          <div><b style="font-size:14px;color:#fff9ec">首领连战 · 共 3 轮</b><small style="display:block;font-size:11px;color:#d296ff">已通关 ${state.career?.gauntletClears || 0} 次 · 通关奖励 +900◆ +12✦</small></div>
+          <button class="hg-btn buy" id="hg-gauntlet-btn">开始连战</button>
         </div>
         <div class="hg-row-card accent">
-          <div><b style="font-size:14px;color:#fff9ec">终焉审神者 · 超限首领突袭</b><small style="display:block;font-size:11px;color:#ffcf54">已击破 ${state.career?.apexKills || 0} 次 · 必掉 +680◆ +8✦</small></div>
+          <div><b style="font-size:14px;color:#fff9ec">突袭重型指挥舰</b><small style="display:block;font-size:11px;color:#ffcf54">已击毁 ${state.career?.apexKills || 0} 次 · 奖励 +680◆ +8✦</small></div>
           <button class="hg-btn buy" id="hg-apex-btn">立即突袭</button>
         </div>
       </div>
-      <div class="hg-sec-title"><span>每日战术委托 · CONTRACTS</span><b>已完成 ${state.career?.contractsDone || 0}</b></div>
+      <div class="hg-sec-title"><span>每日任务 · CONTRACTS</span><b>已完成 ${state.career?.contractsDone || 0}</b></div>
       <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px">${ctHtml}</div>
-      <div class="hg-sec-title"><span>王牌通缉悬赏 · BOUNTIES</span><b>${BOUNTY_DEFS.length} 项通缉</b></div>
+      <div class="hg-sec-title"><span>悬赏任务 · BOUNTIES</span><b>${BOUNTY_DEFS.length} 项悬赏</b></div>
       <div class="hg-up-grid">${bCards}</div>
     `
 
@@ -661,15 +678,72 @@ export function createHangar({
   // =========================================================================
   // TAB 4: COMPACT TRIALS, VISUAL MEDAL BADGES & 10-CLASS BESTIARY
   // =========================================================================
+  function renderOperations() {
+    const pane = root.querySelector('#pane-operations')
+    const defs = Object.values(OPERATIONS)
+    const count = defs.filter(d => state.operations?.[d.id]?.clears).length
+    const clues = getStoryClues(state)
+    const clueCount = clues.filter(c => c.unlocked).length
+    const guided = getGuidedNextStep(state)
+    pane.innerHTML = `
+      <div class="hg-sec-title"><span>七号线档案 · 北岸 317　/　剧情副本</span><b>通关 ${count} / ${defs.length} · 物证 ${clueCount} / ${clues.length}</b></div>
+      <div class="hg-banner-box" style="margin-bottom:12px">
+        <div>
+          <span class="hg-tag">STANDALONE CAMPAIGN // 北岸三章独立物证线</span>
+          <h3>${STORY_ARC.title}</h3>
+          <p>${guided.title} — ${STORY_ARC.tagline}</p>
+        </div>
+        <button class="hg-btn equip" id="hg-open-dossier">◈ 案件线索板 (${clueCount}/${clues.length})</button>
+      </div>
+      ${defs.map(d => {
+        const rec = state.operations?.[d.id]
+        const point = operationCheckpoint(state,d.id)
+        const first = !rec?.clears
+        const payout = operationPayout(d,first,state.difficulty)
+        const best = rec?.version === COURSE_VERSION ? '最佳 ' : '旧版最佳 '
+        const challenge = d.id === 'pass' ? '救出吊篮里的老周并通关' : d.id === 'archive'
+          ? '两条路各通关一次　' + (rec?.routes?.inside ? '✓' : '○') + ' 车厢　' + (rec?.routes?.outside ? '✓' : '○') + ' 车顶'
+          : '救生艇到达时耐久至少 75%' + (rec?.boatBest != null ? '　最佳 ' + Number(rec.boatBest) + '%' : '')
+        const earned = d.id === 'pass' ? rec?.workerSaved : d.id === 'archive' ? rec?.routes?.inside && rec.routes.outside : rec?.boatBest >= 75
+        return `<article class="op-card" style="--accent:${d.color}">
+          <div class="op-head"><span>第 ${d.number} 章　/　${d.subtitle}</span><span>${first ? d.area : '已完成 ' + Number(rec.clears) + ' 次　' + best + Math.floor(rec.best/60)+' 分 '+(rec.best%60).toFixed(2)+' 秒'}</span></div>
+          <div class="op-head"><h2>${d.title}</h2><button class="wg-launch" data-guide="${d.id}">生物图鉴　›</button></div><p>${d.description}</p>
+          ${(() => { const a = STORY_ARC.acts.find(x => x.id === d.id); return a ? `<div class="op-story-link">${rec?.clears ? '◈ 已核实物证：' + a.evidence : '▸ 承接线索：' + a.hook}</div>` : '' })()}
+          <div class="op-path">${d.route}</div>
+          <div class="op-challenge">${challenge}　·　${earned ? '已领取 1 晶核' : '首次达成送 1 晶核'}</div>
+          <div class="op-foot"><span>${first ? '首通　' + payout.alloy + ' 合金　' + d.cores + ' 晶核　' + payout.xp + ' 经验' : '重打　' + payout.alloy + ' 合金　' + payout.xp + ' 经验'}</span>
+          <div class="op-actions"><button class="hg-btn ${point?'':'buy'}" data-operation="${d.id}">${point ? '从头开始' : first ? '开始行动　▶' : '再次出击　▶'}</button>
+          ${point?`<button class="hg-btn buy" data-resume="${d.id}">${DIFFICULTIES[point.difficulty].zh} · 继续第 ${point.step+1} 段　▶</button>`:''}</div></div>
+        </article>`
+      }).join('')}
+      <p class="hg-race-rules">建议按章节顺序体验。出击会退出正在进行的竞速或首领挑战。每章 14 段，自动存档。继续行动沿用出发时的难度。通关后结算奖励。</p>`
+    const dosBtn = pane.querySelector('#hg-open-dossier')
+    if (dosBtn && onOpenDossier) dosBtn.onclick = () => { sfx.uiClick(true); onOpenDossier() }
+    pane.querySelectorAll('[data-guide]').forEach(btn=>btn.onclick=()=>viewCreatures(btn.dataset.guide))
+    pane.querySelectorAll('[data-resume]').forEach(button => {
+      const id=button.dataset.resume
+      button.onclick = () => { sfx.uiClick(true); close(); onStartOperation(OPERATIONS[id],operationCheckpoint(state,id)) }
+    })
+    pane.querySelectorAll('[data-operation]').forEach(button => {
+      button.onclick = () => { sfx.uiClick(true); close(); onStartOperation(OPERATIONS[button.dataset.operation]) }
+    })
+  }
+
   function renderTrials() {
     const pane = root.querySelector('#pane-trials')
     const tRows = TRIAL_COURSES.map(tr => {
       const best = state.trialBests?.[tr.id]
       const gold = best && best <= tr.parTime
+      const score = state.trialPrecision?.[tr.id] || 0
+      const goal = precisionGoal(tr)
       return `
         <div class="hg-row-card ${gold ? 'accent' : ''}">
-          <div><b style="font-size:13px;color:#fff9ec">${tr.name}</b><small style="display:block;font-size:10.5px;color:#8eddf0">金牌 &lt;${tr.parTime}s · 最佳 ${best ? best.toFixed(1) + 's' : '--'}</small></div>
-          <button class="hg-btn sm equip" data-trial="${tr.id}">出发</button>
+          <div class="hg-race-info">
+            <b>${gold ? '★ ' : ''}${tr.name}</b>
+            <small>金牌 ≤ ${tr.parTime}s　最佳 ${best ? best.toFixed(2) + 's' : '—'}</small>
+            <small class="${score >= goal ? 'earned' : ''}">金圈 ${score}/${tr.rings.length}　${score >= goal ? '已获精准奖励' : '穿过 ' + goal + ' 个金圈奖 1 晶核'}</small>
+          </div>
+          <button class="hg-btn sm equip" data-trial="${tr.id}">${trialId === tr.id ? '重试' : '出发'}</button>
         </div>
       `
     }).join('')
@@ -687,13 +761,17 @@ export function createHangar({
     `).join('')
 
     pane.innerHTML = `
-      <div class="hg-sec-title"><span>极限穿环竞速 · SPEED TRIALS</span><b>${TRIAL_COURSES.length} 条赛道</b></div>
+      <div class="hg-sec-title"><span>穿环竞速 · SPEED TRIALS</span>${trialId ? '<button class="hg-btn sm buy" id="hg-trial-exit">退出本次竞速</button>' : `<b>${TRIAL_COURSES.length} 条赛道</b>` }</div>
+      <p class="hg-race-rules">穿过第一个环开始计时。按顺序穿环，漏环可以回头补穿。单次完赛穿过的金色内圈越多，精准分越高。每条赛道的完赛、金牌和精准奖励各发一次晶核，重赛仍有合金和经验。</p>
       <div class="hg-up-grid" style="margin-bottom:12px">${tRows}</div>
-      <div class="hg-sec-title"><span>荣誉勋章 · MEDALS</span><b>${(state.achievements || []).length}/${ACHIEVEMENT_DEFS.length}</b></div>
+      <div class="hg-sec-title"><span>勋章 · MEDALS</span><b>${(state.achievements || []).length}/${ACHIEVEMENT_DEFS.length}</b></div>
       <div class="hg-medal-grid">${medals}</div>
-      <div class="hg-sec-title"><span>敌军战术图鉴 · BESTIARY</span><b>${ENEMY_BESTIARY.length} 大兵种</b></div>
+      <div class="hg-sec-title"><span>敌人图鉴</span><button class="hg-btn sm buy" id="hg-creatures">查看 ${creatureCount} 种野外生物　›</button></div>
       <div class="hg-grid">${bestiary}</div>
     `
+    pane.querySelector('#hg-creatures').onclick=()=>viewCreatures('archive')
+    const exit = pane.querySelector('#hg-trial-exit')
+    if (exit) exit.onclick = () => { sfx?.uiClick(false); close(); onStopTrial() }
     pane.querySelectorAll('[data-trial]').forEach(btn => {
       btn.onclick = () => {
         const tr = TRIAL_COURSES.find(v => v.id === btn.dataset.trial)
@@ -704,12 +782,20 @@ export function createHangar({
   }
 
   // =========================================================================
-  // TAB 5: 8-SECTOR INTERACTIVE BASIN MAP
+  // TAB 5: INTERACTIVE BASIN MAP
   // =========================================================================
   function renderMap() {
     const pane = root.querySelector('#pane-map')
-    const sx = x => 205 + (x / 1080) * 190
-    const sy = z => 274 + ((z + 440) / 1040) * 176
+    const sx = x => 210 + x * 0.174
+    const sy = z => 210 + (z + 450) * 0.197
+    const byId = Object.fromEntries(REGIONS.map(r => [r.id, r]))
+    const routes = [
+      ['hub', 'canyon', 'skyline', 'citadel', 'trench'],
+      ['badlands', 'quarry', 'canyon', 'shipyard', 'archipelago', 'windfarm', 'reef', 'hub', 'highland'],
+    ].map(ids => ids.map((id, i) => {
+      const r = byId[id]
+      return (i ? 'L' : 'M') + sx(r.x) + ',' + sy(r.z)
+    }).join(' ')).join(' ')
     const relaySvg = RELAY_SITES.map(r => {
       const cl = state.relaysCleared.includes(r.id)
       return `<g transform="translate(${sx(r.x)},${sy(r.z)})"><polygon points="0,-6 5,0 0,6 -5,0" fill="${cl ? '#42d7f6' : '#e22a67'}" stroke="#080b10" stroke-width="1.8"/></g>`
@@ -726,7 +812,7 @@ export function createHangar({
       const disc = state.discovered.includes(r.id)
       const isWp = state.waypoint?.id === r.id
       const tInfo = REGION_TIERS[r.id] || REGION_TIERS.canyon
-      return `<g transform="translate(${sx(r.x)},${sy(r.z)})"><circle r="${r.id === 'citadel' ? 10 : 7.5}" fill="${disc ? '#1d4460' : '#182430'}" stroke="${isWp ? '#ffbb59' : disc ? tInfo.color : '#536878'}" stroke-width="2"/><text y="${r.id === 'hub' ? 19 : -11}" text-anchor="middle" fill="${disc ? '#fff9ec' : '#7b92a3'}" font-size="9" font-weight="900">${r.zh.split('·')[0].trim()}</text></g>`
+      return `<g data-wp="${r.id}" class="hg-map-point" transform="translate(${sx(r.x)},${sy(r.z)})"><title>${r.zh} · ${isWp ? '取消标记' : '标记目的地'}</title><circle r="${r.id === 'citadel' ? 10 : 7.5}" fill="${disc ? '#1d4460' : '#182430'}" stroke="${isWp ? '#ffbb59' : disc ? tInfo.color : '#536878'}" stroke-width="2"/><text y="${r.id === 'hub' ? 21 : -15}" paint-order="stroke" stroke="#0d1b29" stroke-width="3" text-anchor="middle" fill="${isWp ? '#ffcf54' : disc ? '#fff9ec' : '#a7bacc'}" font-size="10" font-weight="900">${r.zh.split('·')[0].trim()}</text></g>`
     }).join('')
     const px = sx(playerPos.x), py = sy(playerPos.z)
     const locList = REGIONS.map(r => {
@@ -736,8 +822,8 @@ export function createHangar({
         <div class="hg-loc">
           <b style="display:flex;align-items:center;gap:5px"><span>${r.zh.split('·')[0].trim()}</span><span style="font-size:9px;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.08);color:${tInfo.color}">T${tInfo.tier}</span></b>
           <div class="hg-loc-acts">
-            <button class="hg-btn sm ${isWp ? 'done' : 'equip'}" data-wp="${r.id}">${isWp ? '已标' : '标点'}</button>
-            <button class="hg-btn sm buy" data-tp="${r.id}">跃迁</button>
+            <button class="hg-btn sm ${isWp ? 'done' : 'equip'}" data-wp="${r.id}">${isWp ? '取消' : '标记'}</button>
+            <button class="hg-btn sm buy" data-tp="${r.id}">传送</button>
           </div>
         </div>
       `
@@ -748,10 +834,12 @@ export function createHangar({
         <div class="hg-map-canvas">
           <svg viewBox="0 0 420 420">
             <rect width="420" height="420" fill="#0d1b29"/>
-            <path d="M205,372 L205,135 M205,245 L335,232 M205,240 L82,250 M205,342 L315,346 M205,336 L110,338 M265,242 L365,220 M148,242 L68,185 M205,165 L278,86" stroke="#18516d" stroke-width="18" stroke-linecap="round" fill="none"/>
-            ${regSvg}${relaySvg}${relicSvg}${subSvg}
-            <circle cx="${px}" cy="${py}" r="5.5" fill="#ffbb59" stroke="#080b10" stroke-width="2"/>
+            <path d="${routes}" stroke="#18516d" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+            ${regSvg}
+            <g pointer-events="none">${relaySvg}${relicSvg}${subSvg}</g>
+            <circle pointer-events="none" cx="${px}" cy="${py}" r="5.5" fill="#ffbb59" stroke="#080b10" stroke-width="2"/>
           </svg>
+          <div class="hg-map-key"><span>点击地名设置标记</span><span style="color:#ff6081">◆ 中继塔</span><span style="color:#ffd24a">◆ 遗迹</span><span style="color:#ffe4a5">◉ 首领</span></div>
         </div>
         <div class="hg-map-side">
           ${locList}
@@ -760,7 +848,7 @@ export function createHangar({
             <div class="hg-loc-acts">
               <button class="hg-btn sm equip" id="hg-th-dn" ${state.threatLevel <= 1 ? 'disabled' : ''}>-</button>
               <button class="hg-btn sm buy" id="hg-th-up" ${state.threatLevel >= Math.min(5, 1 + state.bossKills) ? 'disabled' : ''}>+</button>
-              <button class="hg-reset" id="hg-reset">重置</button>
+              <button class="hg-reset" id="hg-reset">清空进度</button>
             </div>
           </div>
         </div>
@@ -806,9 +894,9 @@ export function createHangar({
     pane.innerHTML = `
       <div class="hg-sec-title"><span>难度 · DIFFICULTY</span><b>${DIFFICULTIES[curDiff]?.zh || '标准'}</b></div>
       <div class="hg-seg">${diffSeg}</div>
-      <div class="hg-sec-title"><span>天气天光 · WEATHER [T]</span><b>按 [K] 摄影模式</b></div>
+      <div class="hg-sec-title"><span>天气 · WEATHER</span><b>飞行时 [T] 切换天气 · [K] 拍照</b></div>
       <div class="hg-seg">${weatherSeg}</div>
-      <div class="hg-sec-title"><span>画质档位 · GRAPHICS [O]</span><b>按 [P] 帧率</b></div>
+      <div class="hg-sec-title"><span>画质 · GRAPHICS</span><b>飞行时 [O] 切换画质 · [P] 查看帧率</b></div>
       <div class="hg-seg">${gfxSeg}</div>
       <div class="hg-sec-title"><span>音频与灵敏度 · AUDIO &amp; AIM</span><b>实时生效</b></div>
       <div class="hg-sliders">
@@ -821,8 +909,8 @@ export function createHangar({
       <div class="hg-sec-title"><span>战斗辅助 · PREFERENCES</span></div>
       <div class="hg-toggle-row">
         <div class="hg-tog ${state.showDamageNums !== false ? 'on' : ''}" id="hg-toggle-dmg"><span>伤害数字</span><i></i></div>
-        <div class="hg-tog ${state.wingmanEnabled !== false ? 'on' : ''}" id="hg-toggle-wing"><span>AI 僚机伴飞</span><i></i></div>
-        <div class="hg-tog ${st.aimAssist !== false ? 'on' : ''}" id="hg-toggle-aim"><span>火控锁敌</span><i></i></div>
+        <div class="hg-tog ${state.wingmanEnabled !== false ? 'on' : ''}" id="hg-toggle-wing"><span>僚机伴飞</span><i></i></div>
+        <div class="hg-tog ${st.aimAssist !== false ? 'on' : ''}" id="hg-toggle-aim"><span>辅助瞄准</span><i></i></div>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button class="hg-btn sm equip" id="hg-export-save">导出存档</button>
@@ -885,17 +973,18 @@ export function createHangar({
     const wp = WEAPONS[state.primary] || WEAPONS.pulse
     const stName = root.querySelector('#hg-stage-name'), stSub = root.querySelector('#hg-stage-sub')
     if (stName) stName.textContent = `${fr.zh.split('·')[0].trim()} · ${lv.name}`
-    if (stSub) stSub.textContent = `${wp.zh} · 拖拽空白处旋转`
+    if (stSub) stSub.textContent = `${wp.zh} · 拖动空白处旋转`
     if (activeTab === 'upgrades') renderUpgrades()
     else if (activeTab === 'loadout') renderLoadout()
     else if (activeTab === 'missions') renderMissions()
+    else if (activeTab === 'operations') renderOperations()
     else if (activeTab === 'trials') renderTrials()
     else if (activeTab === 'map') renderMap()
     else renderSettings()
   }
 
-  function open(pos, eventObj, tab, bountyId = null, isArena = false) {
-    playerPos = pos; activeEvent = eventObj; activeBountyId = bountyId; arenaRunning = isArena
+  function open(pos, eventObj, tab, bountyId = null, isArena = false, trial = null) {
+    playerPos = pos; activeEvent = eventObj; activeBountyId = bountyId; arenaRunning = isArena; trialId = trial
     selChassis = state.chassis || 'valkyrie'
     selWeapon = state.primary || 'pulse'
     if (tab) {
@@ -908,7 +997,7 @@ export function createHangar({
     render()
   }
 
-  function close() { if (root.hidden) return; root.hidden = true; onClose() }
+  function close() { if (root.hidden) return; dismissGuide(); root.hidden = true; onClose() }
 
-  return { open, close, isOpen: () => !root.hidden }
+  return { open, close, get guide(){return guide}, isOpen: () => !root.hidden }
 }

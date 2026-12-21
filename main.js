@@ -1,3 +1,8 @@
+import { enterOperation } from './operations.js'
+import { OPERATIONS, settleOperation, recordCheckpoint, operationCheckpoint } from './instance-content.js'
+import { STORY_ARC, getGuidedNextStep, getActStatus, getStoryClues } from './story-arc.js'
+import { advanceTrial, precisionGoal, recordTrial } from './trials.js'
+import { createTrialGates } from './trial-gates.js'
 import { pilot, SWING, SWING_DURS, ROLL } from './motion.js'
 import { createMechaArsenal } from './weapons.js'
 import { createVFXSystem } from './vfx.js'
@@ -11,7 +16,7 @@ import { foliage } from './foliage.js'
 import { advanceWake, grid, shoreline } from './river.js'
 import { illuminate, spray, params, invalidateShadowCache } from './scenery.js'
 import { buildSandboxWorld, REGIONS, RELAY_SITES, SUB_BOSS_SITES, CRYSTAL_SITES, CACHE_SITES, TRIAL_COURSES, detectRegion } from './world.js'
-import { loadProgress, saveProgress, getStats, getPilotRank, WEAPONS, REGION_TIERS, getRegionTier, RELIC_VAULTS, DIFFICULTIES, ACHIEVEMENT_DEFS, CONTRACT_POOL, APEX_RAID_DEF, GAUNTLET_DEF, CHAPTERS, STORY_CHARACTERS, ensureContracts, advanceContract, getCurrentChapter } from './progression.js'
+import { loadProgress, readProgress, saveProgress, resetProgress, damCleared, getStats, getPilotRank, WEAPONS, REGION_TIERS, getRegionTier, RELIC_VAULTS, DIFFICULTIES, ACHIEVEMENT_DEFS, CONTRACT_POOL, APEX_RAID_DEF, GAUNTLET_DEF, CHAPTERS, STORY_CHARACTERS, ensureContracts, advanceContract, getCurrentChapter } from './progression.js'
 import { createHangar } from './hangar.js'
 import { createAudio } from './audio.js'
 import { createGamepadDriver } from './gamepad.js'
@@ -21,6 +26,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { paint, post, time, scan, overdrive, damageVignette, chroma, slowMo, speedFx, atmosphere, WEATHER_MOODS, MOOD_ORDER, updateAtmosphere } from './ink.js'
 import { loadProps } from './props.js'
 import { hasSculptedFoe, attachSculptedFoe } from './enemies.js'
+import { quickReloadReady, foeLimits, reactorHp, syncFoeLimits } from './combat.js'
 
 const $ = id => document.getElementById(id), V = (...a) => new T.Vector3(...a), pi = Math.PI, { sin, cos, abs, min, max } = Math
 const renderer = new T.WebGLRenderer({ canvas: $('game'), powerPreference: 'high-performance' })
@@ -338,7 +344,7 @@ const mineCoreMat = new T.MeshBasicMaterial({ color: 0xff2850 })
 const mineRingGeo = new T.TorusGeometry(1.38, 0.08, 6, 16)
 const mineRingMat = new T.MeshBasicMaterial({ color: 0xffaa28, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false })
 
-function spawnPlasmaMine(origin) {
+function spawnPlasmaMine(origin, shooter) {
   if (plasmaMines.length >= 16) {
     const old = plasmaMines.shift(); scene.remove(old.o)
   }
@@ -346,19 +352,20 @@ function spawnPlasmaMine(origin) {
   const b = add(o, new T.Mesh(mineBodyGeo, mineBodyMat)); b.layers.set(1)
   const core = add(o, new T.Mesh(mineCoreGeo, mineCoreMat)); core.layers.set(1)
   const ring = add(o, new T.Mesh(mineRingGeo, mineRingMat)); ring.layers.set(1)
-  plasmaMines.push({ o, core, ring, age: 0, life: 16, baseY: origin.y })
+  plasmaMines.push({ o, core, ring, shooter, age: 0, life: 16, baseY: origin.y })
 }
 
 function detonatePlasmaMine(m, byPlayer = false) {
+  const idx = plasmaMines.indexOf(m)
+  if (idx < 0) return // A previous link in the same chain already detonated this mine.
+  plasmaMines.splice(idx, 1)
   const p = m.o.position.clone()
   scene.remove(m.o)
-  const idx = plasmaMines.indexOf(m)
-  if (idx >= 0) plasmaMines.splice(idx, 1)
   spawnExplosion(p, byPlayer ? 1.85 : 1.35)
   sfx.explode(byPlayer ? 1.35 : 1.05, 'missile', spatialPan(p))
   shockwave(p, byPlayer ? '#ffcf33' : '#ff2850', byPlayer ? 165 : 115, 0.45)
   if (byPlayer) {
-    callout(p.clone().add(V(0, 3, 0)), '布雷反爆! CHAIN BLAST!', '#ffcf33', 20)
+    callout(p.clone().add(V(0, 3, 0)), '引爆感应雷', '#ffcf33', 20)
     const r = 21
     for (const f of foes) {
       if (!f.o.visible || f.dying > 0) continue
@@ -500,10 +507,7 @@ function spawnFoe({ kind = 'hunter', region = 'canyon', home, hpBase, scale = 1,
             ? vfx.createBeamHandle(isApex ? 0xffcf33 : 0xff1e58, 0.65)
             : null
 
-  const regTier = getRegionTier(region)
-  const zoneHpMul = (arenaTag || bountyTag || isApex) ? 1.0 : regTier.hpMul
-  const threatMul = (1 + (state.threatLevel - 1) * 0.35) * (stats.enemyHpMul || 1) * zoneHpMul
-  const maxHp = Math.round(hpBase * threatMul)
+  const { maxHp, acsMax } = foeLimits({ kind, hpBase, region, arenaTag, bountyTag, isApex }, state.threatLevel, stats.enemyHpMul)
   const hitBound = (kind === 'dreadnought' ? 10.8 : kind === 'cruiser' ? 9.5 : (kind === 'boss' || kind === 'titan' || kind === 'carrier') ? 6.2 : kind === 'artillery_barge' ? 6.4 : (kind === 'gunship' || kind === 'vanguard') ? 5.2 : kind === 'valkyrie_ace' ? 4.4 : 3.4) * scale
   // Exposed 3D Glowing Reactor Weakpoint Core on Colossal Warships & Bosses (1.65x CRIT + 1.9x ACS!)
   let weakpoint = null, weakRadius = 0
@@ -520,13 +524,11 @@ function spawnFoe({ kind = 'hunter', region = 'canyon', home, hpBase, scale = 1,
     o.add(weakpoint)
     weakRadius = max(3.6, scale * 1.48)
   }
-  const acsBase = kind === 'boss' ? 145 : kind === 'dreadnought' ? 125 : (kind === 'cruiser' || kind === 'titan' || kind === 'carrier') ? 98 : kind === 'artillery_barge' ? 66 : kind === 'vanguard' ? 58 : kind === 'gunship' ? 52 : kind === 'valkyrie_ace' ? 46 : (kind === 'heavy' || kind === 'bomber') ? 38 : 0
-  const acsMax = acsBase > 0 ? Math.round(acsBase * (1 + (state.threatLevel - 1) * 0.2)) : 0
   const f = {
     kind, region, home: safeHome.clone(), o, velocity: V(), hull: droneHull(o, kind), hitBound, offset: V(),
-    weakpoint, weakRadius, weakHp: weakpoint ? Math.round(maxHp * 0.24) : 0, weakBroken: false,
+    weakpoint, weakRadius, weakHp: weakpoint ? reactorHp(maxHp) : 0, weakBroken: false,
     hp: maxHp, maxHp, hpBase, acs: 0, acsMax, acsDecayT: 0, dmgSmokeT: 0, colossalDying: false, chainBoomT: 0,
-    shield: (kind === 'heavy' || kind === 'titan' || kind === 'carrier' || kind === 'bomber' || kind === 'gunship' || kind === 'vanguard' || kind === 'cruiser' || kind === 'dreadnought' || kind === 'valkyrie_ace' || kind === 'artillery_barge') ? 1 : 0, shieldMesh,
+    shield: shieldMesh && kind !== 'boss' ? 1 : 0, shieldMesh,
     supportTarget: null, supportedBy: null,
     cool: 1.6 + rnd() * 1.8, launchCool: 4.5, spawnedDrones: 0, thrusters, charge, beam, hitFlash: 0, smokeCool: 0,
     orbitR, bob, phase: rnd() * 6.28, respawn: 0, eventTag, bountyTag, arenaTag,
@@ -544,6 +546,101 @@ function spawnFoe({ kind = 'hunter', region = 'canyon', home, hpBase, scale = 1,
   }
   foes.push(f)
   return f
+}
+
+function animateVanguard(f, t, dt) {
+  const r = f.o.userData.rig
+  const k = (cur, tgt, rate) => cur + (tgt - cur) * (1 - Math.exp(-rate * dt))
+  const speed = T.MathUtils.clamp(f.velocity.length() / 34, 0, 1)
+  const mode = f.staggerT > 0 ? 'stagger' : (f.vgMode || '')
+  f.swingT = max(0, (f.swingT || 0) - dt)
+  const raised = mode === 'warn' || mode === 'lunge'
+  const guarding = mode === '' && f.missileLock <= 0 && !f.charge.visible
+
+  // Legs: crisp flight stride while strafing, swept back on lunge, crouched on warn, limp on stagger
+  const stride = Math.sin(t * 6.5 + f.phase) * 0.42 * speed
+  let legLx = 0.22 + stride, legRx = 0.22 - stride
+  let legLz = -0.05, legRz = 0.05
+  if (mode === 'lunge') { legLx = 0.72; legRx = 0.56; legLz = -0.10; legRz = 0.10 }
+  else if (mode === 'warn') { legLx = -0.42; legRx = 0.28; legLz = -0.16; legRz = 0.16 }
+  else if (mode === 'stagger') { legLx = 0.48 + Math.sin(t * 5) * 0.08; legRx = 0.26 - Math.sin(t * 5) * 0.08 }
+  r.legL.rotation.x = k(r.legL.rotation.x, legLx, 11)
+  r.legR.rotation.x = k(r.legR.rotation.x, legRx, 11)
+  r.legL.rotation.z = k(r.legL.rotation.z, legLz, 9)
+  r.legR.rotation.z = k(r.legR.rotation.z, legRz, 9)
+
+  // Left rifle arm: tracks stance, snaps up during missile lock, kicks hard on shot recoil
+  const rec = f.recoil || 0
+  let armLx = -0.08 + Math.sin(t * 1.4 + f.phase) * 0.04 - rec * 0.34
+  let armLy = 0.06 * Math.sin(t * 0.9 + f.phase)
+  let armLz = 0.08
+  if (mode === 'lunge') { armLx = 0.58; armLy = -0.26; armLz = 0.24 }
+  else if (mode === 'warn') { armLx = 0.22; armLy = -0.22; armLz = 0.18 }
+  else if (mode === 'stagger') { armLx = 0.72; armLy = -0.18; armLz = 0.34 }
+  r.armL.rotation.x = k(r.armL.rotation.x, armLx, 18)
+  r.armL.rotation.y = k(r.armL.rotation.y, armLy, 10)
+  r.armL.rotation.z = k(r.armL.rotation.z, armLz, 10)
+  r.armL.position.z = r.armL.userData.base.z - rec * 0.52
+
+  // Right shield + beam saber arm: diagonal windup -> sweeping cleave -> shield guard!
+  let armRx = 0.14 + Math.sin(t * 1.1 + f.phase) * 0.05
+  let armRy = guarding ? -0.34 : 0
+  let armRz = guarding ? -0.10 : 0
+  let bladeScaleZ = 0.05
+  let bladeOn = false
+  if (mode === 'stagger') {
+    armRx = 0.68; armRy = 0.25; armRz = -0.36
+  } else if (f.swingT > 0) {
+    // Dramatic outward-sweeping cleave clearing the torso cleanly
+    armRx = 0.52; armRy = -0.22; armRz = 0.54
+    bladeOn = true; bladeScaleZ = 1.0
+  } else if (mode === 'warn') {
+    // Overhead diagonal windup with igniting crimson saber
+    armRx = -2.18; armRy = 0.42; armRz = -0.42
+    bladeOn = true
+    bladeScaleZ = Math.min(1, 0.25 + (1 - Math.max(0, f.vgT || 0) / 0.9) * 0.85)
+  } else if (mode === 'lunge') {
+    // Held back poised to cleave at high speed
+    armRx = -1.55; armRy = 0.54; armRz = -0.46
+    bladeOn = true; bladeScaleZ = 1.0
+  } else if (mode === 'recover' && (f.vgT || 0) > 0.65) {
+    armRx = 0.62; armRy = -0.48; armRz = 0.16
+    bladeOn = true; bladeScaleZ = Math.max(0.1, ((f.vgT || 0) - 0.65) * 1.4)
+  }
+  const rRate = f.swingT > 0 ? 28 : mode === 'lunge' ? 16 : 10
+  r.armR.rotation.x = k(r.armR.rotation.x, armRx, rRate)
+  r.armR.rotation.y = k(r.armR.rotation.y, armRy, rRate)
+  r.armR.rotation.z = k(r.armR.rotation.z, armRz, rRate)
+  if (r.blade) {
+    r.blade.visible = bladeOn
+    // Grow blade cleanly forward along local Z out of the gauntlet hilt
+    const curZ = r.blade.scale.z
+    r.blade.scale.set(1, 1, bladeOn ? k(curZ, bladeScaleZ, 18) : 0.05)
+  }
+}
+
+function respawnFoe(f) {
+  f.respawn = 0
+  f.o.visible = true
+  f.o.position.copy(f.home)
+  f.aiPos.copy(f.home)
+  f.offset.set(0, 0, 0)
+  f.hp = f.maxHp
+  f.acs = f.staggerT = f.staggerImmuneT = f.dpsWindowT = f.voidWeakenT = 0
+  f.volatile = false
+  f.sniperLock = f.missileLock = f.dashWarnT = f.dashLungeT = f.burstLeft = 0
+  f.vgMode = ''; f.vgT = 0; f.swingT = 0
+  f.charge.visible = false
+  if (f.shieldMesh) {
+    f.shieldMesh.visible = true
+    f.shield = f.kind === 'boss' ? 0 : 1
+  }
+  if (f.weakpoint) {
+    f.weakpoint.visible = true
+    f.weakBroken = false
+    f.weakHp = reactorHp(f.maxHp)
+  }
+  if (f.kind === 'boss') { f.bossPhase = 1; f.bossEscorts = false }
 }
 
 // ============================================================================
@@ -647,6 +744,8 @@ const relays = (sandbox.relays || RELAY_SITES).map(s => {
   const beam = add(o, new T.Mesh(beamGeo, cleared ? cyanBeamMat : redBeamMat), 0, 70, 0); beam.layers.set(1)
   return { id: s.id, region: s.region, act: s.act || 1, name: s.name, o, beam, hp: cleared ? 0 : (s.act === 2 ? 18 : 12), maxHp: s.act === 2 ? 18 : 12, cleared, locked: false, lockdownDone: false, hackProg: 0, hitFlash: 0 }
 })
+const innerRelays = relays.filter(r => r.act !== 2)
+const innerRemaining = () => innerRelays.reduce((n, r) => n + Number(!r.cleared), 0)
 const hackBeam = vfx.createBeamHandle(0x52ffff, 0.24)
 
 // 8 Hidden Exploration Relic Vault Shrines (glowing golden monoliths with sky-beams & permanent passive stat buffs!)
@@ -744,7 +843,7 @@ function queueStoryComms(lines, chId = 0) {
   for (const ln of lines) {
     const ch = STORY_CHARACTERS[ln.who] || STORY_CHARACTERS.linlan
     const formatted = `${ch.name}：${ln.text}`
-    storyCommQueue.push({ text: formatted, dur: 7.2 })
+    storyCommQueue.push({ text: formatted, dur: 7.2, knock: ln.knock })
     if (!state.storyLog.some(e => e.text === ln.text)) {
       state.storyLog.push({ who: ln.who, text: ln.text, ch: chId })
       if (state.storyLog.length > 48) state.storyLog.shift()
@@ -802,10 +901,10 @@ function hitResonanceOrb(orb, dmg) {
     burst(orb.o.position, '#52ffff', 16, 'spark')
     const left = resonanceOrbs.filter(o => o.owner === orb.owner && o.alive).length
     if (left > 0) {
-      callout(orb.o.position, `谐振信标击破！剩余 ${left} 枚`, '#ffdf48', 19)
+      callout(orb.o.position, `还剩 ${left} 个护盾节点`, '#ffdf48', 19)
     } else if (orb.ownerKind === 'relay') {
       orb.owner.locked = false
-      callout(orb.owner.o.position.clone().add(V(0, 6, 0)), '护盾节点全毁 · 中继塔过载引爆！', '#52ffff', 22)
+      callout(orb.owner.o.position.clone().add(V(0, 6, 0)), '护盾节点已全部击破', '#52ffff', 22)
       purifyRelay(orb.owner, true)
     } else {
       const f = orb.owner
@@ -822,8 +921,8 @@ function hitResonanceOrb(orb, dmg) {
       shockwave(f.o.position, '#ffdf48', 180, 0.56)
       vfx.triggerLight(f.o.position, 0xffdf48, 3.2)
       const multTxt = f.kind === 'boss' ? '2.0×' : '1.85×'
-      callout(f.o.position.clone().add(V(0, 6, 0)), `谐振崩解 · ${multTxt} 爆发输出窗口！`, '#ffdf48', 24)
-      showBanner('DAMAGE PHASE // 谐振崩解', `免疫护盾粉碎 · 全伤 ${multTxt} 输出窗口！`, `把握 ${f.dpsWindowT.toFixed(1)} 秒瘫痪窗口倾泻全火力！`, 2.6)
+      callout(f.o.position.clone().add(V(0, 6, 0)), `护盾已破，伤害 ${multTxt}`, '#ffdf48', 24)
+      showBanner('护盾已破', `现在攻击，伤害 ${multTxt}`, `加成持续 ${f.dpsWindowT.toFixed(1)} 秒`, 2.6)
     }
   }
 }
@@ -843,7 +942,7 @@ function updateResonanceOrbs() {
     orb.o.position.set(ctr.x + cos(orb.ang) * orb.radius, ctr.y + 3.5 + sin(t * 2.6 + orb.ang) * 2.4, ctr.z + sin(orb.ang) * orb.radius)
     orb.o.rotation.y = t * 2.8 + orb.ang
     orb.halo.rotation.x = t * 3.4
-    orb.beam.update(orb.o.position, ctr, 1.0)
+    orb.beam.set(orb.o.position, ctr, 1.0)
   }
 }
 
@@ -862,7 +961,7 @@ function triggerArcJolt(origin, baseDmg, excludeFoe = null) {
   }
   if (jumps > 0) {
     shockwave(origin, '#46f0ff', 105, 0.36)
-    callout(origin.clone().add(V(0, 4, 0)), `⚡ ARC JOLT · 电弧连锁 ×${jumps}`, '#52f8ff', 18)
+    callout(origin.clone().add(V(0, 4, 0)), `⚡ 连锁闪电 ×${jumps}`, '#52f8ff', 18)
   }
 }
 
@@ -871,7 +970,7 @@ function triggerSolarIgnition(origin, baseDmg) {
   shockwave(origin, '#ff8a2e', 148, 0.48)
   vfx.triggerLight(origin, 0xff8a2e, 2.8)
   sfx.explode(1.05, 'missile', spatialPan(origin))
-  callout(origin.clone().add(V(0, 5, 0)), '🔥 IGNITION · 烈焰新星引爆！', '#ffaa38', 21)
+  callout(origin.clone().add(V(0, 5, 0)), '火焰爆炸', '#ffaa38', 21)
   for (const f of foes) {
     if (!f.o.visible || f.dying > 0) continue
     const d = f.o.position.distanceTo(origin)
@@ -886,7 +985,7 @@ function applyVoidWeaken(f, dur = 6.0, volatile = false) {
   if (volatile) f.volatile = true
   if (fresh) {
     shockwave(f.o.position, '#c26cff', 72, 0.32)
-    callout(f.o.position.clone().add(V(0, 3.2, 0)), volatile ? '✦ 虚空易伤 + 紫晶引爆' : '✦ VOID WEAKEN · 易伤 +25%', '#d482ff', 17)
+    callout(f.o.position.clone().add(V(0, 3.2, 0)), volatile ? '已削弱，继续攻击可引爆' : '目标受到的伤害 +25%', '#d482ff', 17)
   }
 }
 let wingCool = 0, wingFireCool = 0, wingShotSide = 1, orbitalCool = 0
@@ -898,7 +997,8 @@ let bossIntroTimer = null
 const tacticalEl = $('tactical-choice')
 const missiles = []
 let radioOverride = '', radioTimer = 0, openingSent = false, lastRegionId = '', nearHub = false
-let missionPhase = relays.some(r => !r.cleared) ? 1 : 2, runTime = 0, runKills = 0, victoryTimer = 0, victoryOpen = false
+const currentPhase = () => innerRemaining() ? 1 : damCleared(state) ? 3 : 2
+let missionPhase = currentPhase(), runTime = 0, runKills = 0, victoryTimer = 0, victoryOpen = false
 const firedComms = new Set()
 let activeEvent = null, nextEventTimer = 55
 let activeBounty = null
@@ -908,11 +1008,7 @@ let weatherClock = 0
 let activeMoodId = state.weatherMode === 'auto' ? 'dusk' : (WEATHER_MOODS[state.weatherMode] ? state.weatherMode : 'dusk')
 const WATERFALL_POINTS = [V(-20, 10, -73), V(-17, 12, -206), V(-17, 12, -363), V(-222, 24, 136), V(0, 18, -640)]
 
-// Reusable 3D Holographic Ring Meshes for Aerial Speed Trials
-const trialGroup = group(scene)
-const trialRingGeo = new T.TorusGeometry(9.5, 0.52, 10, 32)
-const trialMatNext = new T.MeshBasicMaterial({ color: 0x52ffff, transparent: true, opacity: 0.92, blending: T.AdditiveBlending, depthWrite: false })
-const trialMatWait = new T.MeshBasicMaterial({ color: 0xffb830, transparent: true, opacity: 0.36, blending: T.AdditiveBlending, depthWrite: false })
+const trialGates = createTrialGates(scene)
 
 // 3 Safe Non-Hostile South Bay Live-Fire Training Target Buoys (calm weapons/melee practice before Canyon!)
 const trainingTargets = []
@@ -945,11 +1041,11 @@ function hitTrainingTarget(tt, dmg) {
     sfx.crystalHit(true)
     shockwave(tt.o.position, '#52ffff', 95, 0.40)
     burst(tt.o.position, '#ffcf40', 16, 'spark')
-    awardLoot(tt.o.position, 35, 0, `${tt.name} 击破`, 25)
+    awardLoot(tt.o.position, 35, 0, `击落${tt.name}`, 25)
     if (trainingCleared === 1) {
-      dispatchOnce('guide_target', '影隼-02：「漂亮，武器校准完成！长按 E 可多目标锁定发射追踪导弹，按 Q 极限闪避/热诱弹，按 Tab 扫描矿脉，随时按 G 进入机库配装。」', null, 9.0, 'falcon')
+      dispatchOnce('guide_target', '影隼：「打中了！按住 E 锁定，松开发射。Q 闪避，Tab 扫描，G 开机库。」', null, 9.0, 'falcon')
     } else if (trainingCleared === TRAIN_SPOTS.length) {
-      showBanner('FLIGHT CHECK COMPLETE', '南湾试飞校准全部完成！', '穿行前方断谷海门，正式展开 OP 01 · 静默频率行动', 3.4)
+      showBanner('试飞完成', '三架靶机都打下来了', '穿过前方的石拱门，去断谷查看求救信号', 3.4)
     }
   }
 }
@@ -962,6 +1058,14 @@ const forward = () => V(0, 0, -1).applyQuaternion(rig.quaternion)
 const follow = followCamera(world)
 
 function snapToSpawn(x, y, z, newYaw = 0, newPitch = -0.10) {
+  // A hangar opened during launch, recall or a lunge must not yank the
+  // pilot back to the old location when the simulation resumes.
+  launchCineT = execAnimT = cineFocusT = killSlowT = dodgeSlowT = recallTimer = lungeTime = hitstop = 0
+  lungeTarget = null
+  overdriveTime = roninStepT = slash = roll = 0
+  exhausted = false
+  if (hackingRelay) { hackingRelay = null; hackBeam.hide() }
+  setCineBars(false)
   pos.set(x, y, z)
   vel.set(0, 0, 0)
   yaw = newYaw; pitch = newPitch
@@ -995,7 +1099,7 @@ function showBanner(tag, title, sub = '', dur = 3.2) {
 function drainAchToast() {
   if (!achEl || achTimer || !achQueue.length) return
   const ach = achQueue.shift()
-  achEl.querySelector('span').textContent = ach.bannerTag || `MEDAL UNLOCKED // ${ach.en}`
+  achEl.querySelector('span').textContent = ach.bannerTag || '获得新勋章'
   achEl.querySelector('b').textContent = `★ ${ach.zh}`
   achEl.querySelector('small').textContent = `${ach.desc} · +${ach.reward.alloy} 合金 +${ach.reward.cores} 晶核`
   achEl.classList.add('show')
@@ -1016,9 +1120,9 @@ function reportContract(type, amount = 1) {
     state.career.totalAlloyEarned = (state.career.totalAlloyEarned || 0) + ct.alloy
     addXP(ct.xp)
     achQueue.push({
-      bannerTag: 'CONTRACT COMPLETE // 战术委托达成',
+      bannerTag: '委托完成',
       zh: ct.zh,
-      desc: '已自动派发新委托',
+      desc: '已接到新委托',
       reward: { alloy: ct.alloy, cores: ct.cores },
     })
   }
@@ -1056,7 +1160,7 @@ function applyPlayerDamage(rawDmg, hitPos = pos) {
         sfx.shieldBreak()
         shockwave(pos, '#4cb4ff', 165, 0.46)
         vfx.triggerLight(pos, 0x4cb4ff, 2.6)
-        callout(pos.clone().addScaledVector(forward(), 6), '✦ 永夜壁垒脉冲 · 清弹回盾！', '#52f8ff', 21)
+        callout(pos.clone().addScaledVector(forward(), 6), '应急护盾启动，已清除附近的子弹', '#52f8ff', 21)
         for (let si = shots.length - 1; si >= 0; si--) {
           if (shots[si].bad && shots[si].o.position.distanceTo(pos) < 30) { scene.remove(shots[si].o); shots.splice(si, 1) }
         }
@@ -1066,7 +1170,7 @@ function applyPlayerDamage(rawDmg, hitPos = pos) {
       shieldWasZero = true
       sfx.shieldBreakPlayer()
       shockwave(pos, '#42f4ff', 95, 0.36)
-      callout(pos.clone().addScaledVector(forward(), 6), '能量护盾击破！', '#ff5278', 20)
+      callout(pos.clone().addScaledVector(forward(), 6), '护盾已破！', '#ff5278', 20)
     } else {
       sfx.shieldHit()
     }
@@ -1120,32 +1224,115 @@ function cycleWeather() {
   saveProgress(state)
   activeMoodId = getActiveMoodId()
   sfx.uiClick(true)
-  const label = next === 'auto' ? `动态昼夜循环（当前：${WEATHER_MOODS[activeMoodId].zh}）` : `${WEATHER_MOODS[next].zh} (${WEATHER_MOODS[next].en})`
-  toast(`天气天光已切换：${label}`, 2.4)
+  const label = next === 'auto' ? `自动变化（当前为${WEATHER_MOODS[activeMoodId].zh}）` : `${WEATHER_MOODS[next].zh}`
+  toast(`天气已切换为${label}`, 2.4)
 }
 
 function fmtTime(sec) { const s = Math.max(0, Math.floor(sec)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` }
+let selectedLaunchAct = null
+function openStoryDossier() {
+  const modal = $('story-modal'), body = $('sm-body')
+  if (!modal || !body) return
+  const clues = getStoryClues(state)
+  const unlocked = clues.filter(c => c.unlocked).length
+  body.innerHTML = `
+    <p class="sm-tag">${STORY_ARC.tagline}</p>
+    <div class="hg-sec-title"><span>断谷自由域与北岸三章独立战役 · 点击可直接出击</span><b>已收集物证 ${unlocked} / ${clues.length}</b></div>
+    <div class="sm-acts">
+      ${STORY_ARC.acts.map(a => {
+        const st = getActStatus(state, a.id)
+        const showEv = st.status === 'done' || a.id === 'freezone'
+        return `<div class="sm-act" style="--accent:${a.color}">
+          <div class="sm-act-top"><span>${a.code} · ${a.place}</span><b>${st.badge}</b></div>
+          <h3>${a.title} · ${a.subtitle}</h3>
+          <p>${a.hook}</p>
+          <div class="sm-ev">${showEv ? (a.id === 'freezone' ? '◈ 模式说明：' : '◈ 已印证物证：') + a.evidence + '<br>▸ ' + a.nextLead : '🔒 通关本章后解锁对应物证与暗线关联'}</div>
+          <button class="hg-btn sm ${st.status === 'active' ? 'buy' : 'equip'}" data-sm-go="${a.id}" style="align-self:flex-start;margin-top:4px">${a.kind === 'freezone' ? '▶ 进入断谷自由域' : st.status === 'active' ? '▶ 继续本章断点' : '▶ 直接出击本章'}</button>
+        </div>`
+      }).join('')}
+    </div>
+    <div class="hg-sec-title"><span>物证推理板 · 非流水线暗线拼图</span><b>${unlocked === clues.length ? '暗线已闭合' : '推进章节自动解锁'}</b></div>
+    <div class="sm-clues">
+      ${clues.map(c => `<div class="sm-clue ${c.unlocked ? 'on' : 'lock'}">
+        <span>${c.code} · ${c.source}</span>
+        <b>${c.unlocked ? '◈ ' + c.title : '🔒 未核实物证'}</b>
+        <p>${c.unlocked ? c.text : c.lockedHint}</p>
+      </div>`).join('')}
+    </div>`
+  body.querySelectorAll('[data-sm-go]').forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.smGo
+      modal.hidden = true
+      if (hangar.isOpen()) hangar.close()
+      launchEl.hidden = true
+      if (id === 'freezone') { $('btn-launch').click() }
+      else { launchOperation(OPERATIONS[id], operationCheckpoint(state, id)) }
+    }
+  })
+  modal.hidden = false
+}
+if ($('btn-sm-close')) $('btn-sm-close').onclick = () => { $('story-modal').hidden = true; sfx.uiClick(false) }
+
 function refreshLaunchOverlay() {
   if (!launchEl) return
-  const left = relays.filter(r => !r.cleared).length
   const ch = getCurrentChapter(state)
   const rk = getPilotRank(state.xp || 0)
   const diff = DIFFICULTIES[state.difficulty] || DIFFICULTIES.standard
-  $('launch-threat').textContent = `LV.${state.threatLevel} · ${diff.zh}`
+  const guided = getGuidedNextStep(state)
+  const clues = getStoryClues(state)
+  const clueCount = clues.filter(c => c.unlocked).length
+  if (!selectedLaunchAct) selectedLaunchAct = guided.mode === 'operation' ? guided.opId : 'freezone'
+
+  $('launch-threat').textContent = `威胁 ${state.threatLevel} 级 · ${diff.zh}`
   document.querySelectorAll('#launch-diffs [data-diff]').forEach(b => b.classList.toggle('active', b.dataset.diff === diff.id))
-  const btnSpan = $('btn-launch')?.querySelector('span')
-  const resumeLabel = state.relaysCleared.length > 0 || state.bossKills > 0 || state.totalKills > 0 ? '▶ 继续出击 / RESUME' : '▶ 出击 / LAUNCH'
-  if (btnSpan) btnSpan.textContent = resumeLabel; else if ($('btn-launch')) $('btn-launch').textContent = resumeLabel
-  if ($('ls-chapter')) $('ls-chapter').textContent = ch.id <= 5 ? `CH.0${ch.id} ${ch.zh}` : 'ENDGAME'
+  const hasSave = (state.totalKills || 0) > 0 || (state.relaysCleared?.length || 0) > 0 || !!state.tutorialDone || Object.keys(state.operations || {}).length > 0
+  const contBtn = $('btn-launch-story')
+  if (contBtn) { contBtn.disabled = !hasSave; contBtn.style.opacity = hasSave ? '' : '.38'; contBtn.style.pointerEvents = hasSave ? '' : 'none' }
+  const newBtn = $('btn-launch-new')?.querySelector('span')
+  if (newBtn) newBtn.textContent = hasSave ? '✚ 新游戏（清空存档）' : '✚ 新游戏'
+  if ($('ls-chapter')) $('ls-chapter').textContent = ch.id <= CHAPTERS.length ? ch.code : '自由探索'
   if ($('ls-rank')) $('ls-rank').textContent = rk.zh
-  if ($('ls-arena')) $('ls-arena').textContent = `W${state.arenaBestWave || 0}`
+  if ($('ls-arena')) $('ls-arena').textContent = `${state.arenaBestWave || 0} 波`
   if ($('ls-medals')) $('ls-medals').textContent = `${(state.achievements || []).length}/${ACHIEVEMENT_DEFS.length}`
-  if ($('lp-1')) $('lp-1').classList.toggle('active', ch.id <= 3)
-  if ($('lp-2')) $('lp-2').classList.toggle('active', ch.id === 4 || ch.id === 5)
-  if ($('lp-3')) $('lp-3').classList.toggle('active', ch.id >= 6)
-  if ($('launch-brief')) {
-    if (left === 0) $('launch-brief').textContent = '四座中继塔均已离线，北境巨坝护盾彻底塌陷。直飞北境要塞，与 AI 僚机「影隼-02」协同击坠三阶段轨道守卫者！'
-    else $('launch-brief').textContent = `当前主线：${ch.code} · ${ch.zh} — ${ch.desc}`
+
+  const selAct = STORY_ARC.acts.find(a => a.id === selectedLaunchAct)
+  const selStatus = selAct ? getActStatus(state, selAct.id) : null
+  if ($('lg-clues')) $('lg-clues').textContent = `物证 ${clueCount}/${clues.length}`
+  if (selAct && selectedLaunchAct !== 'freezone') {
+    const def = OPERATIONS[selAct.id]
+    const cp = operationCheckpoint(state, selAct.id)
+    if ($('lg-eyebrow')) $('lg-eyebrow').textContent = `${selAct.code} · ${selAct.place} · ${selStatus.badge}`
+    if ($('lg-title')) $('lg-title').textContent = `${def.title}「${def.subtitle}」`
+    if ($('lg-desc')) $('lg-desc').textContent = selStatus.status === 'done' ? `◈ 已核实：${selAct.evidence}` : selAct.hook
+    if ($('btn-story-label')) $('btn-story-label').textContent = cp ? `▶ 继续游戏 · ${def.title}（第 ${cp.step + 1}/14 段）` : `▶ 继续游戏 · ${selAct.code} ${def.title}`
+  } else {
+    if ($('lg-eyebrow')) $('lg-eyebrow').textContent = guided.eyebrow
+    if ($('lg-title')) $('lg-title').textContent = guided.title
+    if ($('lg-desc')) $('lg-desc').textContent = guided.desc
+    if ($('btn-story-label')) $('btn-story-label').textContent = hasSave ? `▶ 继续游戏 · ${guided.cta}` : '▶ 继续游戏'
+  }
+
+  const strip = $('launch-arc-strip')
+  if (strip) {
+    strip.innerHTML = STORY_ARC.acts.map(a => {
+      const st = getActStatus(state, a.id)
+      const isSel = selectedLaunchAct === a.id
+      return `<button class="ts-act-pill ${st.status} ${isSel ? 'sel' : ''}" data-act="${a.id}" style="--accent:${a.color}">
+        <span>${a.code}</span><b>${a.title}</b><small>${st.badge}</small>
+      </button>`
+    }).join('')
+    strip.querySelectorAll('[data-act]').forEach(btn => {
+      btn.onclick = () => {
+        sfx.init(); sfx.uiClick(true)
+        selectedLaunchAct = btn.dataset.act
+        refreshLaunchOverlay()
+      }
+      btn.ondblclick = () => {
+        const id = btn.dataset.act
+        if (id === 'freezone') $('btn-launch').click()
+        else { launchEl.hidden = true; launchOperation(OPERATIONS[id], operationCheckpoint(state, id)) }
+      }
+    })
   }
 }
 refreshLaunchOverlay()
@@ -1163,8 +1350,8 @@ function openVictory() {
   if (!state.career.fastestBossSec || runTime < state.career.fastestBossSec) state.career.fastestBossSec = Math.round(runTime)
   saveProgress(state)
   if ($('vic-grade')) $('vic-grade').textContent = grade
-  if ($('vic-sub')) $('vic-sub').textContent = `作战评价 ${grade} 级！追加凯旋奖励 +${bonusAlloy} 合金、+${bonusCores} 晶核！你可继续自由探索、挑战「终焉审神者」超限首领与苍穹死斗，或开启高威胁周目！`
-  $('vic-threat').textContent = `THREAT LV.${state.threatLevel}`
+  if ($('vic-sub')) $('vic-sub').textContent = `这次获得 ${grade} 级评价，额外奖励 ${bonusAlloy} 合金和 ${bonusCores} 晶核。你可以继续探索，挑战重型指挥舰和无尽守卫战，也可以提高难度再玩一轮。`
+  $('vic-threat').textContent = `威胁 ${state.threatLevel} 级`
   $('vic-time').textContent = fmtTime(runTime)
   $('vic-kills').textContent = String(runKills)
   $('vic-relays').textContent = `${relays.filter(r => r.cleared).length}/${relays.length}`
@@ -1178,10 +1365,51 @@ $('btn-launch').onclick = () => {
     launchCineDone = true
     launchCineT = 1.55
     launchBoomFired = false
-    setCineBars(true, 'MOTHERPORT TAKEOFF // 苍穹号甲板起飞')
+    setCineBars(true, '从苍穹号起飞 · 断谷自由域')
     sfx.catapultLaunch()
+    if (state.totalKills === 0 && (state.relaysCleared || []).length === 0) {
+      setTimeout(() => {
+        if (!operation && !hangar.isOpen() && launchEl.hidden) {
+          showBanner('断谷自由域 · 启航指引', '沿前方航标摧毁中继塔', '按 [Shift] 加速 · [左键] 开火 · 随时按 [G] 打开机库进入北岸三章独立战役', 4.6)
+          sayRadio('林岚舰长：「弹射正常。前方 220 米是断谷巡逻机与中继塔，先热身熟悉操控；想直接打北岸三章《七号线档案》，随时按 G 打开机库就能进。」', false, 6.5)
+        }
+      }, 1700)
+    }
   }
   fx.requestPointerLock()?.catch(() => {})
+}
+if ($('btn-launch-story')) {
+  $('btn-launch-story').onclick = () => {
+    const guided = getGuidedNextStep(state)
+    const opId = (selectedLaunchAct && selectedLaunchAct !== 'freezone') ? selectedLaunchAct : guided.opId
+    if (selectedLaunchAct === 'freezone' || (!selectedLaunchAct && guided.mode === 'freezone')) { $('btn-launch').click(); return }
+    const def = OPERATIONS[opId] || OPERATIONS.archive
+    launchEl.hidden = true
+    launchOperation(def, operationCheckpoint(state, def.id))
+  }
+}
+if ($('btn-launch-new')) {
+  $('btn-launch-new').onclick = () => {
+    const hasSave = (state.totalKills || 0) > 0 || (state.relaysCleared?.length || 0) > 0 || !!state.tutorialDone || Object.keys(state.operations || {}).length > 0
+    if (hasSave && !confirm('开始新游戏会清空当前存档（合金、装备、章节进度）。确定吗？')) return
+    const diff = state.difficulty
+    Object.assign(state, resetProgress())
+    state.difficulty = diff
+    saveProgress(state)
+    restoreWorldProgress()
+    for (const st of TUT_STEPS) st.done = false
+    coachStep = null; launchCineDone = false
+    selectedLaunchAct = null
+    refreshLaunchOverlay()
+    sfx.init(); sfx.uiClick(true)
+    $('btn-launch').click()
+  }
+}
+if ($('btn-launch-dossier')) {
+  $('btn-launch-dossier').onclick = () => {
+    sfx.init(); sfx.uiClick(true)
+    openStoryDossier()
+  }
 }
 if ($('btn-launch-hangar')) {
   $('btn-launch-hangar').onclick = () => {
@@ -1226,34 +1454,71 @@ function pushKillFeed(text, col = '#ffcf33') {
   if (killFeed.length > 4) killFeed.length = 4
 }
 
+let coachSuppressed = false
+const tutMoveKeys = new Set()
 const TUT_STEPS = [
-  { id: 'boost', label: '推进加速突破音障', key: 'Shift', done: false },
-  { id: 'blade', label: '切换相位光刃斩击', key: '2 + 左键', done: false },
-  { id: 'missile', label: '长按多锁导弹齐射', key: '长按 E', done: false },
-  { id: 'dodge', label: '极限闪避或处决', key: 'Q / F', done: false },
-  { id: 'orbital', label: '呼叫苍穹号轨道舰炮', key: 'X', done: false },
+  { id: 'move', label: '推进与升降', key: 'WASD / 空格', keys: ['W', 'A', 'S', 'D'], title: '用 WASD 飞行，空格上升', hint: '鼠标控制视角，C 下降。飞一小段就行', radio: '苍穹号：「先让机体动起来。WASD 推进，空格拉升，鼠标转向。」', done: false },
+  { id: 'fire', label: '开火', key: '左键', keys: ['鼠标左键'], title: '按住鼠标左键开火', hint: '第一次点击会接管视角；对准前方靶机或敌机', radio: '苍穹号：「武器保险已解除。对着目标扣下扳机。」', done: false },
+  { id: 'boost', label: '加速飞行', key: 'Shift', keys: ['Shift'], title: '按住 Shift 加速', hint: '加速消耗能量，松开后会自动恢复', radio: '苍穹号：「推进器全开！Shift 可以冲刺，能量见底前松手。」', done: false },
+  { id: 'blade', label: '切换光刃并挥砍', key: '2 + 左键', keys: ['2', '左键'], title: '按 2 切换光刃，再按左键挥砍', hint: '光刃适合近身，按 1 换回枪械', radio: '苍穹号：「近距离用光刃。按 2 切换，贴近目标再挥砍。」', done: false },
+  { id: 'missile', label: '锁定目标，松开发射', key: '长按 E', keys: ['长按 E'], title: '长按 E 锁定，松开发射导弹', hint: '准星扫过的敌人都会被标记，最多可多目标齐射', radio: '苍穹号：「导弹可以多重锁定。长按 E 标记，松手齐射。」', done: false },
+  { id: 'dodge', label: '闪避或终结敌人', key: 'Q / F', keys: ['Q'], title: '按 Q 闪避，或在近处按 F 终结', hint: '闪避瞬间不会受伤；终结残血敌人可回复耐久', radio: '苍穹号：「被锁定时用 Q 翻滚。敌人残血时按 F 直接终结。」', done: false },
+  { id: 'orbital', label: '呼叫母舰炮击', key: 'X', keys: ['X'], title: '按 X 呼叫苍穹号炮击', hint: '大范围清场，有冷却时间', radio: '苍穹号：「需要火力支援就按 X，我会从轨道开炮。」', done: false },
 ]
+let coachStep = null, coachFlashT = null
+function updateCoach(show) {
+  const el = $('coach'); if (!el) return
+  const cur = TUT_STEPS.find(s => !s.done)
+  if (!show || !cur) { el.classList.remove('show'); coachStep = null; return }
+  if (coachStep !== cur.id) {
+    coachStep = cur.id
+    $('coach-keys').innerHTML = cur.keys.map(k => `<kbd>${k}</kbd>`).join('')
+    $('coach-t').textContent = cur.title
+    $('coach-s').textContent = cur.hint
+    el.classList.remove('ok')
+    if (cur.radio && cur.id !== 'move') sayRadio(cur.radio, null, 5.5)
+  }
+  el.classList.add('show')
+}
 function refreshTutorialUI() {
-  const card = $('tut-card'), list = $('tut-list'), prog = $('tut-prog')
+  const card = $('tut-card'), list = $('tut-list'), prog = $('tut-prog'), goalEl = $('tut-goal')
   if (!card || !list) return
-  const show = !state.tutorialDone && state.totalKills < 15 && launchEl.hidden && !hangar.isOpen() && !paused && !photoMode && !victoryOpen
+  const show = !activeTrial && !state.tutorialDone && state.totalKills < 15 && launchEl.hidden && !hangar.isOpen() && !paused && !photoMode && !victoryOpen
   card.hidden = !show
+  updateCoach(show && !coachSuppressed)
   if (!show) return
   const doneCnt = TUT_STEPS.filter(s => s.done).length
   if (prog) prog.textContent = `${doneCnt}/${TUT_STEPS.length}`
-  list.innerHTML = TUT_STEPS.map(s => `<div class="tut-row ${s.done ? 'done' : ''}"><span>${s.done ? '✓' : '▸'} ${s.label}</span><span style="color:#ffbb59">[${s.key}]</span></div>`).join('')
+  if (goalEl) {
+    const ch = getCurrentChapter(state)
+    const nextRelay = relays.find(r => r.id === ch.relay && !r.cleared)
+    const dStr = nextRelay ? `（约 ${Math.round(nextRelay.o.position.distanceTo(pos))}m）` : ''
+    goalEl.innerHTML = nextRelay
+      ? `当前目标：飞向${ch.zh}中继塔${dStr}<small>按 [Tab] 扫描标亮目标 · 按 [G] 可随时进三章北岸剧情</small>`
+      : `当前目标：${ch.id <= CHAPTERS.length ? ch.code + ' · ' + ch.zh : '自由探索与剧情挑战'}<small>按 [G] 打开机库强化机甲，或进入「剧情副本」</small>`
+  }
+  const firstUndone = TUT_STEPS.findIndex(s => !s.done)
+  list.innerHTML = TUT_STEPS.map((s, idx) => `<div class="tut-row ${s.done ? 'done' : idx === firstUndone ? 'next' : ''}"><span>${s.done ? '✓' : idx === firstUndone ? '▶' : '▸'} ${s.label}</span><span style="color:#ffbb59">[${s.key}]</span></div>`).join('')
+}
+function skipTutorial() {
+  if (state.tutorialDone) return
+  state.tutorialDone = true; saveProgress(state)
+  for (const s of TUT_STEPS) s.done = true
+  toast('已跳过教程，随时可在机库查看操作说明', 2.4)
+  refreshTutorialUI()
 }
 function markTutorial(id) {
   if (state.tutorialDone) return
   const step = TUT_STEPS.find(s => s.id === id)
   if (!step || step.done) return
   step.done = true
+  const ce = $('coach'); if (ce && coachStep === id) { ce.classList.add('ok'); clearTimeout(coachFlashT); coachFlashT = setTimeout(() => refreshTutorialUI(), 650) }
   sfx.uiClick(true)
   if (TUT_STEPS.every(s => s.done)) {
     state.tutorialDone = true
     state.alloy += 300; state.cores += 2; addXP(180); saveProgress(state)
     sfx.fanfare()
-    showBanner('FLIGHT DRILL COMPLETE', '新兵战术简训毕业！', '奖励 +300 合金 · +2 晶核 · 随时按 [G] 进入 3D 机库强化机甲', 3.8)
+    showBanner('训练完成', '你已掌握基本操作', '获得 300 合金和 2 晶核。按 [G] 打开机库升级机甲', 3.8)
   }
   refreshTutorialUI()
 }
@@ -1268,7 +1533,7 @@ function setPaused(on) {
     if (document.pointerLockElement) document.exitPointerLock()
     $('help').hidden = true
     const padInfo = $('pm-pad-info')
-    if (padInfo && gamepad.isConnected()) padInfo.textContent = `已连接控制器：${gamepad.getName()}（LT瞄准 · RT射击 · RB推进 · LB导弹 · X处决/快装 · Y切枪 · 十字键技能）`
+    if (padInfo && gamepad.isConnected()) padInfo.textContent = `已连接手柄 ${gamepad.getName()}（LT 瞄准 · RT 射击 · RB 加速 · LB 导弹 · X 终结或换弹 · Y 切换武器 · 十字键使用技能）`
     sfx.uiClick(false)
   } else {
     sfx.uiClick(true)
@@ -1282,27 +1547,28 @@ if ($('pm-settings')) $('pm-settings').onclick = () => { setPaused(false); openH
 if ($('pm-photo')) $('pm-photo').onclick = () => { setPaused(false); togglePhotoMode() }
 if ($('pm-title')) $('pm-title').onclick = () => {
   paused = false; if ($('pause-menu')) $('pause-menu').hidden = true
-  active = false; refreshLaunchOverlay(); launchEl.hidden = false; refreshTutorialUI()
+  active = false; stopTrial(); refreshLaunchOverlay(); launchEl.hidden = false; refreshTutorialUI()
 }
 $('btn-freeroam').onclick = () => {
   victoryEl.hidden = true; victoryOpen = false; missionPhase = 3
   start(); fx.requestPointerLock()?.catch(() => {})
-  showBanner('FREE ROAM', '流域已解放', '按 [G] 挑战苍穹死斗、8大悬赏、4条竞速或全勋章！', 3.4)
+  const next = getCurrentChapter(state)
+  if (next.id <= CHAPTERS.length) showBanner(next.code, next.zh, '下一站已标在罗盘上，按 G 查看战役详情', 3.4)
+  else showBanner('自由探索', '封锁已解除', '按 [G] 打开机库，参加无尽守卫战、接悬赏或挑战竞速', 3.4)
 }
 $('btn-next-threat').onclick = () => {
-  state.threatLevel++; state.relaysCleared = []; state.subBossesCleared = []; saveProgress(state)
+  storyCommQueue.length = 0
+  state.threatLevel++; state.campaignDamCleared = false; state.relaysCleared = []; state.subBossesCleared = []; saveProgress(state)
   stopArena()
-  for (let i = foes.length - 1; i >= 0; i--) {
-    if (foes[i].subBossId) { if (foes[i].beam) foes[i].beam.dispose(); scene.remove(foes[i].o); foes.splice(i, 1) }
-  }
-  for (const r of relays) { r.cleared = false; r.hp = r.maxHp; r.beam.material = redBeamMat }
+  removeEncounterFoes(f => f.subBossId)
+  resetRelays()
   applyProgress()
-  boss.o.visible = true; boss.hp = boss.maxHp; boss.respawn = 0; boss.bossPhase = 1; boss.bossEscorts = false; boss.o.position.copy(boss.home)
+  respawnFoe(boss)
   snapToSpawn(0, 49.0, 206, 0, -0.08)
   hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn; mag = stats.magSize; reserve = stats.reserveMax
-  missionPhase = 1; runTime = 0; runKills = 0; victoryOpen = false; victoryEl.hidden = true; openingSent = false
+  runTime = 0; runKills = 0; victoryOpen = false; victoryEl.hidden = true; openingSent = false
   start(); fx.requestPointerLock()?.catch(() => {})
-  showBanner(`THREAT LV.${state.threatLevel}`, '新一轮高威胁周目开始', '四座中继塔与三大巨像首领重启 · 赏金大幅提升', 3.6)
+  showBanner(`威胁 ${state.threatLevel} 级`, '新一轮开始了', '中继塔和首领已重置。敌人更强，奖励也更多', 3.6)
 }
 
 const sfx = createAudio()
@@ -1329,9 +1595,9 @@ function addXP(amount) {
   state.xp = (state.xp || 0) + amount
   const newRank = getPilotRank(state.xp)
   if (newRank.rank > prevRank) {
-    stats = getStats(state)
+    stats = getStats(state, getActiveGunId())
     sfx.fanfare()
-    showBanner(`RANK UP · LV.${newRank.rank}`, `晋升军衔：${newRank.zh}`, `全武装伤害加成 +${Math.round(newRank.bonus * 100)}%`, 3.6)
+    showBanner(`升至 ${newRank.rank} 级`, `新军衔 · ${newRank.zh}`, `所有武器伤害 +${Math.round(newRank.bonus * 100)}%`, 3.6)
   }
 }
 
@@ -1360,18 +1626,14 @@ function applyProgress() {
   reserve = min(stats.reserveMax, max(reserve, 0))
   if (mag === 0 && reserve === 0) { mag = stats.magSize; reserve = stats.reserveMax }
   slotAmmo[1] = null; slotAmmo[2] = null
-  const threatMul = (1 + (state.threatLevel - 1) * 0.35) * (stats.enemyHpMul || 1)
-  for (const f of foes) {
-    const nm = Math.round(f.hpBase * threatMul)
-    if (nm !== f.maxHp) { f.hp = Math.round(f.hp * (nm / f.maxHp)); f.maxHp = nm }
-  }
+  for (const f of foes) syncFoeLimits(f, state.threatLevel, stats.enemyHpMul)
   if (hangar?.isOpen()) vfx.spawnImpactFlare(pos.clone().add(V(0, 1.1, 0)), 0x42f4ff, 1.45)
   checkAchievements()
 }
 
 function startApexRaid() {
   stopArena()
-  if (activeTrial) { clearTrialMeshes(); activeTrial = null }
+  stopTrial()
   // Clean up any existing Apex raid foes
   for (let i = foes.length - 1; i >= 0; i--) {
     if (foes[i].isApex) { if (foes[i].beam) foes[i].beam.dispose(); scene.remove(foes[i].o); foes.splice(i, 1) }
@@ -1386,13 +1648,13 @@ function startApexRaid() {
   spawnFoe({
     kind: 'carrier', region: 'citadel', home: V(48, 86, -716),
     hpBase: 215, scale: 3.30, orbitR: 28, bob: 5, eventTag: true, isApex: true,
-    subBossName: '终焉蜂群护航母舰',
+    subBossName: '护航母舰',
   })
   state.waypoint = { id: 'apex_raid', name: APEX_RAID_DEF.name, x: APEX_RAID_DEF.x, y: APEX_RAID_DEF.y, z: APEX_RAID_DEF.z }
   sfx.subBossAlert()
   vfx.triggerLight(V(APEX_RAID_DEF.x, APEX_RAID_DEF.y, APEX_RAID_DEF.z), 0xffcf33, 3.2)
-  showBanner('APEX SUPER-BOSS RAID', APEX_RAID_DEF.name, '终极超限旗舰 + 蜂群母舰降临北境高山水库！击破必掉 +8 晶核', 4.2)
-  sayRadio('苍穹号舰桥：「最高级别警报！北境高位水库上空检测到终焉级超限信号，蜂群母舰正在释放无人机群——破空-01，全武装迎战！」', 'vo_event_start', 10)
+  showBanner('首领挑战', APEX_RAID_DEF.name, '前往北部大坝的水库，击败指挥舰可获得 8 晶核', 4.2)
+  sayRadio('苍穹号：「重型指挥舰到了北边的水库。小心敌舰放出的无人机！」', 'vo_event_start', 10)
   start()
 }
 
@@ -1458,8 +1720,8 @@ function triggerOrbitalStrike(freeTarget = null) {
   }
   if (!freeTarget) orbitalCool = 65.0
   sfx.orbitalLock()
-  sayRadio('苍穹号主炮长：「轨道电磁主炮已完成弹道解算！三、二、一——精准打击！」', false, 5.5)
-  callout(strikePos.clone().add(V(0, 8, 0)), '轨道主炮锁定 // ORBITAL STRIKE!', '#52ffff', 22)
+  sayRadio('炮手：「已瞄准。三、二、一，开火！」', false, 5.5)
+  callout(strikePos.clone().add(V(0, 8, 0)), '母舰主炮已锁定目标', '#52ffff', 22)
   vfx.spawnOrbitalStrike(strikePos, p => {
     sfx.orbitalImpact()
     shake = max(shake, 1.1)
@@ -1499,20 +1761,46 @@ function spawnSubBoss(sbDef) {
   state.waypoint = { id: sbDef.id, name: sbDef.name, x: sbDef.x, y: sbDef.y, z: sbDef.z }
   sfx.subBossAlert()
   vfx.triggerLight(V(sbDef.x, sbDef.y, sbDef.z), 0xff2850, 2.8)
-  showBossIntro(`CHAPTER 0${sbDef.chapter} // SECTOR BOSS`, sbDef.name, `${sbDef.en} · THREAT CLASS-A`, 2.5)
-  triggerCineFocus(V(sbDef.x, sbDef.y, sbDef.z), 2.1, `HOSTILE DETECTED // ${sbDef.name}`)
-  sayRadio(`影隼-02：「指挥官注意！高能巨像「${sbDef.name}」切入战区！我会从侧翼牵制，趁破盾硬直一举击沉！」`, 'vo_event_start', 9.5)
+  showBossIntro(`第 ${sbDef.chapter} 章 · 区域首领`, sbDef.name, '先打破护盾，再集中火力攻击', 2.5)
+  triggerCineFocus(V(sbDef.x, sbDef.y, sbDef.z), 2.1, `发现${sbDef.name}`)
+  sayRadio(`影隼：「${sbDef.name}来了！我引开火力，你打掉它的护盾。」`, 'vo_event_start', 9.5)
+}
+
+function removeEncounterFoes(matches) {
+  for (let i = foes.length - 1; i >= 0; i--) {
+    const f = foes[i]
+    if (!matches(f)) continue
+    f.o.visible = false
+    clearOwnerOrbs(f)
+    f.beam?.dispose()
+    // Only the reactor meshes are allocated per ship. Hull and thrusters are shared.
+    if (f.weakpoint) {
+      for (const mesh of f.weakpoint.children) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+    }
+    scene.remove(f.o)
+    foes.splice(i, 1)
+  }
+  for (const hazards of [shots, enemyMissiles, plasmaMines]) {
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      if (!hazards[i].shooter || !matches(hazards[i].shooter)) continue
+      scene.remove(hazards[i].o)
+      hazards.splice(i, 1)
+    }
+  }
+}
+
+function clearArenaWave() {
+  // Carrier drones belong to the wave but are not mandatory kills in its squad.
+  removeEncounterFoes(f => f.arenaTag)
+  activeArena.squad.length = 0
 }
 
 function stopArena() {
   if (!activeArena) return
-  for (let i = foes.length - 1; i >= 0; i--) {
-    if (foes[i].arenaTag) {
-      if (foes[i].beam) foes[i].beam.dispose()
-      scene.remove(foes[i].o)
-      foes.splice(i, 1)
-    }
-  }
+  clearArenaWave()
   activeArena = null
 }
 
@@ -1542,16 +1830,16 @@ function spawnArenaWave(waveNum) {
   activeArena.intermission = 0
   if (waveNum % 5 === 0) {
     sfx.subBossAlert()
-    showBanner(`SKY-ARENA // BOSS WAVE ${waveNum}`, `巨像旗舰强袭 · 第 ${waveNum} 波！`, `全歼 ${squad.length} 架敌机 · 突破奖励 3 晶核 + 巨额合金`, 3.6)
+    showBanner('无尽守卫战', `第 ${waveNum} 波 · 首领来了`, `消灭全部 ${squad.length} 个目标，获得 3 晶核和合金`, 3.6)
   } else {
     sfx.fanfare()
-    showBanner(`SKY-ARENA // WAVE ${waveNum}`, `苍穹无尽死斗 · 第 ${waveNum} 波`, `迎击 ${squad.length} 架高空突击敌机 · 善用 [Z] 僚机与 [V] 超载！`, 3.0)
+    showBanner('无尽守卫战', `第 ${waveNum} 波`, `消灭 ${squad.length} 个目标。按 [Z] 呼叫僚机，[V] 开启超载`, 3.0)
   }
 }
 
 function startArena() {
   stopArena()
-  if (activeTrial) { clearTrialMeshes(); activeTrial = null }
+  stopTrial()
   snapToSpawn(0, 62, 114, 0, -0.08)
   hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn; mag = stats.magSize; reserve = stats.reserveMax
   activeArena = { wave: 1, squad: [], intermission: 0, isGauntlet: false }
@@ -1565,21 +1853,21 @@ function spawnGauntletRound(round) {
   const cx = 0, cy = 58, cz = 32
   const defs = round === 1
     ? [
-      { kind: 'titan', hpBase: 26, scale: 1.75, off: [0, 8, -20], name: '试炼首领 · 铁隼先锋舰' },
+      { kind: 'titan', hpBase: 26, scale: 1.75, off: [0, 8, -20], name: '先锋舰' },
       { kind: 'berserker', hpBase: 12, scale: 1.3, off: [-26, 4, 8] },
       { kind: 'berserker', hpBase: 12, scale: 1.3, off: [26, 4, 8] },
       { kind: 'interceptor', hpBase: 7, scale: 1.18, off: [0, 16, 16] },
     ]
     : round === 2
       ? [
-        { kind: 'titan', hpBase: 34, scale: 1.92, off: [0, 10, -24], name: '试炼首领 · 利维坦炮舰' },
+        { kind: 'titan', hpBase: 34, scale: 1.92, off: [0, 10, -24], name: '重型炮舰' },
         { kind: 'bomber', hpBase: 17, scale: 1.38, off: [-34, 16, 4] },
         { kind: 'bomber', hpBase: 17, scale: 1.38, off: [34, 16, 4] },
         { kind: 'interceptor', hpBase: 8, scale: 1.2, off: [0, 2, 20] },
       ]
       : [
-        { kind: 'boss', hpBase: 64, scale: 2.15, off: [0, 12, -32], name: '试炼终焉 · 苍穹守卫者' },
-        { kind: 'carrier', hpBase: 28, scale: 1.78, off: [44, 14, -10], name: '终焉护航母舰' },
+        { kind: 'boss', hpBase: 64, scale: 2.15, off: [0, 12, -32], name: '守卫舰' },
+        { kind: 'carrier', hpBase: 28, scale: 1.78, off: [44, 14, -10], name: '护航母舰' },
         { kind: 'berserker', hpBase: 14, scale: 1.35, off: [-32, 6, 10] },
       ]
   const squad = defs.map(d => spawnFoe({
@@ -1589,12 +1877,12 @@ function spawnGauntletRound(round) {
   activeArena.squad = squad
   activeArena.intermission = 0
   sfx.subBossAlert()
-  showBossIntro(`TITAN GAUNTLET // ROUND ${round}/3`, round === 1 ? '铁隼影刃突击团' : round === 2 ? '利维坦雷霆舰队' : '终焉守卫者 · 最终试炼', '3-STAGE BOSS-RUSH CHALLENGE', 2.4)
+  showBossIntro(`首领连战 · 第 ${round}/3 轮`, round === 1 ? '先锋舰' : round === 2 ? '重型炮舰' : '守卫舰和护航母舰', '击落全部敌机。每轮结束后自动修复机甲', 2.4)
 }
 
 function startGauntlet() {
   stopArena()
-  if (activeTrial) { clearTrialMeshes(); activeTrial = null }
+  stopTrial()
   snapToSpawn(0, 62, 114, 0, -0.08)
   hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn; mag = stats.magSize; reserve = stats.reserveMax
   activeArena = { wave: 1, squad: [], intermission: 0, isGauntlet: true }
@@ -1605,7 +1893,7 @@ function startGauntlet() {
 }
 
 function startBounty(def) {
-  stopArena()
+  stopArena(); stopTrial()
   // Clean up any previous bounty squad
   if (activeBounty) {
     for (const f of activeBounty.squad) {
@@ -1622,97 +1910,204 @@ function startBounty(def) {
   }))
   activeBounty = { def, squad }
   state.waypoint = { id: def.id, name: def.name, x: def.x, y: def.y, z: def.z }
-  showBanner('BOUNTY ACTIVE', def.name, `目标已标记至罗盘 · 赏金 +${def.rewardAlloy} 合金 +${def.rewardCores} 晶核`, 3.4)
-  sayRadio(`苍穹号舰桥：「已接取通缉悬赏「${def.name}」，目标编队已在 ${def.region.toUpperCase()} 空域现身，全歼肃清！」`, 'vo_event_start', 8)
+  showBanner('已接下悬赏', def.name, `跟着罗盘找目标。奖励 ${def.rewardAlloy} 合金和 ${def.rewardCores} 晶核`, 3.4)
+  sayRadio(`苍穹号：「悬赏目标在${REGIONS.find(r => r.id === def.region)?.zh || '标记处'}。把它们全部击落。」`, 'vo_event_start', 8)
 }
 
-function clearTrialMeshes() {
-  while (trialGroup.children.length) trialGroup.remove(trialGroup.children[0])
+function stopTrial() {
+  if (!activeTrial) return
+  trialGates.clear()
+  activeTrial = null
+  refreshTutorialUI()
 }
 
 function startTrial(course) {
   stopArena()
-  clearTrialMeshes()
-  const rings = course.rings.map((pt, i) => {
-    const m = add(trialGroup, new T.Mesh(trialRingGeo, i === 0 ? trialMatNext : trialMatWait), pt[0], pt[1], pt[2])
-    const nextPt = course.rings[min(course.rings.length - 1, i + 1)]
-    if (i < course.rings.length - 1) m.lookAt(nextPt[0], nextPt[1], nextPt[2])
-    m.layers.set(1)
-    return { mesh: m, pos: V(...pt), passed: false }
-  })
-  // Warp cleanly 28m behind Ring 0 facing directly toward Ring 0 -> Ring 1!
-  const p0 = rings[0].pos, p1 = rings[1].pos
-  const dir = p1.clone().sub(p0).normalize()
-  const spawnP = p0.clone().addScaledVector(dir, -28)
-  spawnP.y = max(8, spawnP.y + 2)
-  const startYaw = Math.atan2(-dir.x, -dir.z)
-  snapToSpawn(spawnP.x, spawnP.y, spawnP.z, startYaw, -0.06)
-  hp = stats.maxHp; en = stats.maxEn
-  activeTrial = { course, rings, nextIdx: 0, elapsed: 0 }
+  const rings = trialGates.build(course)
+  const first = rings[0]
+  const spawn = first.pos.clone().addScaledVector(first.normal, 28)
+  spawn.y = max(8, spawn.y)
+  const heading = first.pos.clone().sub(spawn).normalize()
+  bannerEl.classList.remove('show')
+  $('msg').textContent = ''
+  snapToSpawn(spawn.x, spawn.y, spawn.z, Math.atan2(-heading.x, -heading.z), Math.asin(heading.y))
+  hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn
+  activeTrial = { course, rings, nextIdx: 0, elapsed: 0, precise: 0, goal: precisionGoal(course) }
   sfx.fastTravel()
-  showBanner('TIME TRIAL', course.name, `金牌目标 ${course.parTime}s · 连续穿越全部 ${rings.length} 座全息环！`, 3.2)
   start()
 }
 
+function updateTrial(from, dir) {
+  const trial = activeTrial
+  const { course, rings, nextIdx } = trial
+  const gate = rings[nextIdx]
+  gate.mesh.rotateZ(dt * 0.45)
+  const crossing = advanceTrial(trial, from, pos, dt)
+  if (!crossing) return
+  trialGates.pass(rings, nextIdx)
+  en = stats.maxEn
+  exhausted = false
+  if (overdriveTime <= 0) overdriveCharge = min(100, overdriveCharge + (crossing.precise ? 18 : 10))
+  const color = crossing.precise ? 0xffcc48 : 0x52ffff
+  sfx.trialRing(nextIdx, crossing.precise)
+  vfx.triggerLight(gate.pos, color, 1.3)
+  shockwave(gate.pos, crossing.precise ? '#ffcc48' : '#52ffff', 85, 0.3)
+  if (trial.nextIdx < rings.length) return
+  const result = recordTrial(state, trial)
+  stopTrial()
+  sfx.fanfare()
+  const title = result.gold ? '获得金牌 ★' : '完成竞速'
+  const timeText = result.time.toFixed(2) + ' 秒'
+  const precision = `穿过环心 ${trial.precise}/${rings.length}${result.precisionAward ? ' · 首次达标 +1 晶核' : ''}`
+  awardLoot(pos.clone().addScaledVector(dir, 12), result.alloy, result.cores, result.gold ? '金牌' : '完赛', result.xp, course.region)
+  showBanner(title, `${course.name} · ${timeText}`, `${result.newBest ? '刷新纪录' : '最佳 ' + state.trialBests[course.id].toFixed(2) + ' 秒'} · ${precision} · 金牌 ≤ ${course.parTime} 秒`, 3.6)
+  checkAchievements()
+}
+
+let operation = null
+let curtainT = null
+function sceneCurtain(tag, title, sub = '', color = '#68eeff', hold = 1500) {
+  const c = $('curtain'); if (!c) return
+  c.style.setProperty('--cv', color)
+  $('cv-tag').textContent = tag; $('cv-title').textContent = title; $('cv-sub').textContent = sub
+  clearTimeout(curtainT)
+  c.classList.remove('card'); c.classList.add('on')
+  void c.offsetWidth
+  requestAnimationFrame(() => c.classList.add('card'))
+  curtainT = setTimeout(() => { c.classList.remove('on'); curtainT = setTimeout(() => c.classList.remove('card'), 800) }, hold)
+}
+function launchOperation(def,checkpoint) {
+  sceneCurtain(`北岸来信 · 第 ${def.number} 章`, def.title, def.area || def.subtitle || '', def.color || '#68eeff', 1500)
+  stopArena()
+  stopTrial()
+  active = false
+  launchCineT = execAnimT = cineFocusT = killSlowT = dodgeSlowT = hitstop = 0
+  setCineBars(false)
+  sfx.init()
+  sfx.setTimeWarp(0)
+  const rules = checkpoint ? { ...state, difficulty:checkpoint.difficulty, threatLevel:checkpoint.threatLevel } : state
+  operation = enterOperation(def, {
+    rig, motion, arsenal, body, props, pipeline, fx, ctx, state:rules, sfx, gamepad,
+    checkpoint,
+    onCheckpoint(step, time, outcome) {
+      if (recordCheckpoint(state, def.id, step, time, outcome, rules)) saveProgress(state)
+    },
+    onWin: (seconds, result) => {
+      const payout = settleOperation(state, def, seconds, result, rules.difficulty)
+      addXP(payout.xp)
+      saveProgress(state)
+      return payout
+    },
+    onNext: nextDef => {
+      operation = null
+      arsenal.setMode(combatMode)
+      if (combatMode === 'gun') arsenal.setWeapon(getActiveGunId())
+      launchOperation(nextDef, operationCheckpoint(state, nextDef.id))
+    },
+    onLeave: () => {
+      operation = null
+      arsenal.setMode(combatMode)
+      if (combatMode === 'gun') arsenal.setWeapon(getActiveGunId())
+      refreshLaunchOverlay()
+      sceneCurtain('任务结束', '返回苍穹号机库', '', '#ffbb59', 700)
+      openHangar('operations')
+    },
+  })
+}
+
 const hangar = createHangar({
+  onStartOperation: launchOperation,
+  onOpenDossier: openStoryDossier,
   state,
   pipeline,
   sfx,
   onApply: () => { applyProgress(); sfx.upgrade() },
   onFastTravel: r => {
-    stopArena()
+    stopArena(); stopTrial()
     const yawMap = { hub: 0, canyon: 0, shipyard: -pi * 0.42, quarry: pi * 0.42, skyline: pi * 0.48, reef: -pi * 0.35, highland: pi * 0.35, citadel: 0 }
     snapToSpawn(r.fastTravel[0], r.fastTravel[1], r.fastTravel[2], yawMap[r.id] || 0, -0.10)
     hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn; mag = stats.magSize; reserve = stats.reserveMax
     burst(pos, '#42f4ff', 30); shockwave(pos, '#42f4ff', 120, 0.45); sfx.fastTravel()
     vfx.triggerLight(pos, 0x42f4ff, 2.0)
-    toast('已跃迁至 · ' + r.zh, 2.2)
+    toast('已到达' + r.zh, 2.2)
+    start()
   },
-  onSetWaypoint: wp => { if (wp) sayRadio(`苍穹号舰桥：「坐标已同步至火控罗盘：${wp.name}，按标定方位推进。」`, null, 5) },
+  onSetWaypoint: wp => { if (wp) sayRadio(`苍穹号：「已在罗盘上标出${wp.name}，跟着标记飞就行。」`, null, 5) },
   onStartBounty: b => startBounty(b),
-  onStartTrial: tr => startTrial(tr),
+  onStartTrial: startTrial,
+  onStopTrial: () => { stopTrial(); start(); toast('已退出竞速', 1.6) },
   onStartArena: () => startArena(),
-  onStopArena: () => { stopArena(); toast('已退出苍穹无尽死斗', 2.0) },
+  onStopArena: () => { stopArena(); toast('已退出无尽守卫战', 2.0) },
   onStartApexRaid: () => startApexRaid(),
   onStartGauntlet: () => startGauntlet(),
   onSetQuality: id => {
     pipeline.setPreset(id)
     resize()
-    toast(`画质档位已切换：${pipeline.getPresetDef().zh}`, 2.2)
+    toast(`画质已切换为${pipeline.getPresetDef().zh}`, 2.2)
   },
   onSetWeather: mode => {
     activeMoodId = getActiveMoodId()
-    const label = mode === 'auto' ? '动态昼夜循环' : (WEATHER_MOODS[mode]?.zh || mode)
-    toast(`天气天光已设置：${label}`, 2.2)
+    const label = mode === 'auto' ? '自动变化' : (WEATHER_MOODS[mode]?.zh || mode)
+    toast(`天气已设为${label}`, 2.2)
   },
   onSettingsChange: st => {
     sfx.setVolumes({ master: st.volMaster, sfx: st.volSfx, bgm: st.volBgm, radio: st.volRadio })
   },
   onImportSave: parsed => {
-    Object.assign(state, parsed)
-    ensureContracts(state)
+    const pilot = readProgress(parsed)
+    Object.assign(state, pilot)
+    restoreWorldProgress()
     saveProgress(state)
-    applyProgress()
-    refreshLaunchOverlay()
-    toast('存档导入成功！进度已恢复', 2.6)
+    toast('已导入存档，游戏进度已恢复', 2.6)
   },
   onReset: () => {
-    stopArena()
-    for (let i = foes.length - 1; i >= 0; i--) {
-      if (foes[i].subBossId || foes[i].bountyTag) { if (foes[i].beam) foes[i].beam.dispose(); scene.remove(foes[i].o); foes.splice(i, 1) }
-    }
-    activeBounty = null
-    if (activeTrial) { clearTrialMeshes(); activeTrial = null }
-    applyProgress()
-    for (const r of relays) { r.cleared = false; r.hp = r.maxHp; r.beam.material = redBeamMat }
-    for (const c of crystals) { c.mined = false; c.hp = 3; c.o.visible = true }
-    for (const p of pickups) p.visible = true
-    crossed.clear(); pods = 0; hp = stats.maxHp; en = stats.maxEn; mag = stats.magSize; reserve = stats.reserveMax
-    refreshLaunchOverlay()
-    toast('沙盒存档已重置', 2)
+    restoreWorldProgress()
+    toast('存档已重置', 2)
   },
-  onClose: () => { refreshTutorialUI() },
+  onClose: () => { if (activeTrial) start(); else refreshTutorialUI() },
 })
+
+// Loading a different pilot in the hangar must update the live world as well
+// as the checklist. Otherwise already-opened caches pay out a second time.
+function restoreWorldProgress() {
+  storyCommQueue.length = 0
+  radioTimer = 0
+  firedComms.clear()
+  lastRegionId = ''
+  openingSent = false
+  stopArena()
+  stopTrial()
+  removeEncounterFoes(f => f.subBossId || f.bountyTag || f.isApex || f.eventTag)
+  activeBounty = null
+  activeEvent?.beacon?.dispose()
+  activeEvent = null
+  nextEventTimer = 55
+  for (const d of lootDrops) scene.remove(d.o)
+  lootDrops.length = 0
+  activeSlot = 1
+  loading = 0
+  activeReloadFail = overchargedMag = false
+  applyProgress()
+  resetRelays()
+  for (const c of crystals) {
+    c.mined = state.crystalsMined.includes(c.id)
+    c.hp = 3
+    c.o.visible = !c.mined
+  }
+  for (const p of pickups) p.visible = !state.cachesOpened.includes(p.userData.id)
+  for (const r of relicVaults) {
+    r.found = state.relicsFound.includes(r.id)
+    r.o.visible = !r.found
+  }
+  crossed.clear()
+  for (const index of state.ringsCleared) crossed.add(index)
+  pods = state.cachesOpened.length
+  hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn
+  mag = stats.magSize; reserve = stats.reserveMax
+  const v = state.settings
+  sfx.setVolumes({ master: v.volMaster, sfx: v.volSfx, bgm: v.volBgm, radio: v.volRadio })
+  refreshLaunchOverlay()
+}
 
 function selectSlot(slot) {
   const secId = state.secondary || 'blade'
@@ -1728,7 +2123,7 @@ function selectSlot(slot) {
   if (wantBlade) {
     combatMode = 'blade'; arsenal.setMode('blade'); loading = 0
     sfx.bladeDraw()
-    callout(pos.clone().addScaledVector(forward(), 7), '[2] 相位光刃 · 磁吸突斩', '#52ffff')
+    callout(pos.clone().addScaledVector(forward(), 7), '[2] 已切换到光刃', '#52ffff')
   } else {
     const gunId = slot === 2 ? secId : (state.primary || 'pulse')
     combatMode = 'gun'; arsenal.setMode('gun'); arsenal.setWeapon(gunId)
@@ -1775,7 +2170,7 @@ function triggerScan() {
   scan.origin.value.copy(pos); scan.radius.value = 0; scan.alpha.value = 1
   sfx.scan()
   vfx.triggerLight(pos, 0x42f4ff, 1.5)
-  sayRadio(`苍穹号舰桥：「主动脉冲回波已回传，半径 ${stats.scanRadius} 米内敌我及矿脉信号已标定。」`, false, 4.5)
+  sayRadio(`苍穹号：「已标出周围 ${stats.scanRadius} 米内的敌人和矿石。」`, false, 4.5)
 }
 
 function triggerOverdrive() {
@@ -1791,11 +2186,11 @@ function triggerOverdrive() {
   shockwave(pos, '#52ffff', 170, 0.55)
   burst(pos, '#ffcf33', 28, 'spark')
   shake = max(shake, 0.52)
-  showBanner('OVERDRIVE ENGAGED', '破空超载启动！', `${Math.round(stats.overdriveDur)}秒无限能量 · 射速提升 · 导弹冷却加快 · 全伤增幅 +18%`, 2.6)
+  showBanner('超载已开启', `能量无限，持续 ${Math.round(stats.overdriveDur)} 秒`, '伤害 +18%，射速提高，导弹恢复更快', 2.6)
 }
 
 function triggerWingmanStrike() {
-  if (state.wingmanEnabled === false) { toast('僚机「影隼-02」当前待机中，可在机库设置开启', 2.0); return }
+  if (state.wingmanEnabled === false) { toast('僚机已关闭，可在机库设置里开启', 2.0); return }
   if (wingCool > 0) return
   wingCool = stats.wingStrikeCd
   const heal = stats.wingStrikeHeal
@@ -1833,7 +2228,7 @@ function triggerWingmanStrike() {
   shockwave(origin, '#42f4ff', 110, 0.44)
   shockwave(pos, '#52ffba', 85, 0.36)
   styleScore = min(260, styleScore + 16)
-  callout(origin.clone().add(V(0, 2, 0)), `影隼-02 齐射 ×${count} · +${heal} HP`, '#52ffff')
+  callout(origin.clone().add(V(0, 2, 0)), `僚机齐射 ×${count} · 耐久 +${heal}`, '#52ffff')
 }
 
 // ============================================================================
@@ -1841,7 +2236,7 @@ function triggerWingmanStrike() {
 // ============================================================================
 let convoyRaidCd = 0
 function triggerConvoyRaid() {
-  if (convoyRaidCd > 0) { toast(`天穹护航编队截击冷却中 (${Math.ceil(convoyRaidCd)}s)`, 1.8); return }
+  if (convoyRaidCd > 0) { toast(`再过 ${Math.ceil(convoyRaidCd)} 秒可以拦截下一支舰队`, 1.8); return }
   convoyRaidCd = 30
   const fwd = forward(), right = V(1, 0, 0).applyQuaternion(rig.quaternion)
   const center = pos.clone().addScaledVector(fwd, 175)
@@ -1853,8 +2248,8 @@ function triggerConvoyRaid() {
   shockwave(center, '#ff3460', 210, 0.65)
   vfx.triggerLight(center, 0xff3460, 3.8)
   sfx.bossLaser()
-  showBanner('CONVOY INTERCEPT // 截击警报', '天穹无畏护航编队切入空域！', '1× 天穹无畏堡垒 · 2× 苍白影翼王牌 · 1× 光幕支援机 · 击沉可获海量合金与晶核', 3.8)
-  sayRadio('林岚舰长：「侦测到敌军主力护航编队强行跃迁！无畏级双体堡垒带两架苍白影翼王牌护航，全员进入最高战备！」', false, 6.5)
+  showBanner('拦截舰队', '敌军战舰正在靠近', '两架王牌战机和一架支援机正在护航', 3.8)
+  sayRadio('林岚舰长：「有三架飞机护航。先打那架给敌舰加护盾的支援机！」', false, 6.5)
 }
 let launchCineT = 0, launchCineDone = false, launchBoomFired = false
 let killSlowT = 0, dodgeSlowT = 0, execAnimT = 0, execFrom = V(), execTo = V(), execFoe = null
@@ -1882,7 +2277,7 @@ function spatialPan(worldPos) {
   return T.MathUtils.clamp(_panDelta.dot(_panRight) / max(12, d), -0.85, 0.85)
 }
 
-function triggerKillCam(caption = 'TARGET ELIMINATED // 目标击坠') {
+function triggerKillCam(caption = '目标已击落') {
   killSlowT = max(killSlowT, 1.15)
   chroma.value = max(chroma.value, 0.95)
   setCineBars(true, caption)
@@ -1932,7 +2327,7 @@ function detonateFuelCore(fc) {
   shake = max(shake, 0.85)
   chroma.value = max(chroma.value, 0.85)
   styleScore = min(260, styleScore + 35)
-  callout(p.clone().add(V(0, 3, 0)), '聚变核心殉爆! +35', '#ffae38', 22)
+  callout(p.clone().add(V(0, 3, 0)), '引爆燃料罐 · 评分 +35', '#ffae38', 22)
   const splashR = 24, dmg = stats.weaponDmg * 5.2
   for (const f of foes) {
     if (!f.o.visible || f.dying > 0) continue
@@ -1985,7 +2380,7 @@ function tryExecute() {
   en = min(stats.maxEn, en + 45)
   overdriveCharge = min(100, overdriveCharge + 28)
   styleScore = min(260, styleScore + 45)
-  callout(cand.o.position.clone().add(V(0, 3, 0)), '破空处决! +240 HP', '#52ffff', 23)
+  callout(cand.o.position.clone().add(V(0, 3, 0)), '终结成功 · 耐久 +240', '#52ffff', 23)
   return true
 }
 
@@ -1996,15 +2391,22 @@ function start() {
   refreshTutorialUI()
   if (!openingSent) {
     openingSent = true
-    const left = relays.filter(r => !r.cleared).length
-    if (left > 0) {
-      missionPhase = 1
-      showBanner('HUB 00 · SOUTH BAY', '苍穹号南湾安全海域', '循蓝色引导门试飞热身 · 随时准备穿行断谷海门展开 OP 01', 3.6)
-      dispatchOnce('guide_takeoff', '苍穹号舰桥：「破空-01，离舰升空成功！先在南湾安全海域用 WASD / 空格 / Shift 熟悉飞行并试打前方靶机，准备就绪后穿行断谷海门北上拔除中继塔！」', 'vo_launch', 11.5)
+    if (activeTrial || activeArena || pos.distanceTo(sandbox.motherportPos) > 110) return
+    const ch = getCurrentChapter(state)
+    missionPhase = currentPhase()
+    if (ch.id === 1 && !state.relaysCleared.length) {
+      showBanner('苍穹号', '南湾安全区', '先穿过蓝色圆环练习飞行，再向北飞往断谷', 3.6)
+      dispatchOnce('guide_takeoff', '苍穹号：「WASD 移动，空格上升，Shift 加速。试着打下前面的靶机。」', 'vo_launch', 11.5)
+    } else if (ch.id === 5) {
+      showBanner('主线任务', '飞往北部大坝', '护盾已消失，击败大坝守卫', 3.6)
+      sayRadio('林岚舰长：「四座塔都关了。飞到北部大坝，解决大坝守卫。」', 'vo_launch_open', 10, 'linlan')
+    } else if (ch.id <= CHAPTERS.length) {
+      const relay = RELAY_SITES.find(r => r.id === ch.relay)
+      const foe = SUB_BOSS_SITES.find(f => f.id === ch.subBoss)
+      const goal = relay && !state.relaysCleared.includes(ch.relay) ? `关闭${relay.name}` : foe ? `击败${foe.name}` : ch.desc
+      showBanner(ch.code, ch.zh, goal, 3.6)
     } else {
-      missionPhase = 2
-      showBanner('STAGE 02', '突入北境巨坝', '能源屏障已归零 · 击坠三阶段轨道守卫者', 3.6)
-      sayRadio('林岚舰长：「破空-01，全部中继塔均已离线，北境大坝护盾彻底塌陷。直飞北境要塞，把轨道守卫者给我拆了。」', 'vo_launch_open', 10, 'linlan')
+      showBanner('自由探索', '主线已完成', '按 [G] 打开机库，接悬赏或挑战竞速', 3.6)
     }
   }
 }
@@ -2014,7 +2416,7 @@ function openHangar(tab) {
   active = false; boost = false; eHold = false; paintedTargets = []; tapped.clear(); for (const k in keys) keys[k] = false
   if (document.pointerLockElement) document.exitPointerLock()
   hangarYaw = yaw + 0.72; hangarDrag = false
-  hangar.open(pos, activeEvent, tab, activeBounty?.def.id || null, !!activeArena)
+  hangar.open(pos, activeEvent, tab ?? (activeTrial ? 'trials' : undefined), activeBounty?.def.id || null, !!activeArena, activeTrial?.course.id)
   refreshTutorialUI()
 }
 
@@ -2053,18 +2455,30 @@ if ($('btn-photo-snap')) {
       a.click()
     } catch {}
     if (pb && photoMode) pb.hidden = false
-    toast('高清截图已保存 (PNG)', 2.0)
+    toast('截图已保存', 2.0)
   }
 }
 
 onkeydown = e => {
+  if (hangar.guide) { hangar.guide.key(e); return }
+  if (operation) { operation.down(e); return }
+  if (!launchEl.hidden || victoryOpen) {
+    if (!launchEl.hidden && !e.repeat && (e.code === 'KeyG' || !e.target.closest?.('button'))) {
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('btn-launch').click() }
+      if (e.code === 'KeyG') $('btn-launch-hangar').click()
+    }
+    return
+  }
+  if (paused && !['Escape', 'KeyG', 'KeyK'].includes(e.code)) return
+  if (paused && e.code === 'KeyK' && !e.repeat) { setPaused(false); togglePhotoMode(); return }
+  if (e.code === 'Escape' && $('story-modal') && !$('story-modal').hidden) { $('story-modal').hidden = true; sfx.uiClick(false); return }
   if (e.code === 'KeyK' && !e.repeat) { togglePhotoMode(); return }
   if (photoMode) {
     if (e.code === 'Escape') { togglePhotoMode(true); return }
     if (e.code === 'KeyT' && !e.repeat) { cycleWeather(); return }
     return
   }
-  if (e.code === 'Tab') { e.preventDefault(); if (!hangar.isOpen()) { start(); triggerScan() } return }
+  if (e.code === 'Tab' && !hangar.isOpen()) { e.preventDefault(); if (!e.repeat) { start(); triggerScan() } return }
   if (e.code === 'KeyG' && !e.repeat) {
     if (hangar.isOpen()) hangar.close()
     else openHangar()
@@ -2093,7 +2507,7 @@ onkeydown = e => {
       start()
       hackingRelay = hackTarget
       sfx.hackTick(hackTarget.hackProg)
-      callout(hackTarget.o.position.clone().add(V(0, 4, 0)), '电磁连接建立 · 保持 38m 内完成骇入！', '#52ffff', 19)
+      callout(hackTarget.o.position.clone().add(V(0, 4, 0)), '正在入侵中继塔，请留在 40 米内', '#52ffff', 19)
       return
     }
     start(); if (tryExecute()) markTutorial('dodge'); return
@@ -2110,25 +2524,26 @@ onkeydown = e => {
   if (e.code === 'KeyR' && combatMode === 'gun') {
     if (loading > 0 && !activeReloadFail) {
       const p = 1 - loading / max(0.01, stats.reloadTime)
-      if (p >= 0.38 && p <= 0.68) {
+      if (quickReloadReady(p)) {
         const n = min(reserve, stats.magSize - mag)
         mag += n; reserve -= n; loading = 0; overchargedMag = true; activeReloadFail = false
         sfx.activeReload(true)
         shockwave(pos, '#ffcf33', 70, 0.30)
-        callout(pos.clone().addScaledVector(forward(), 6), '⚡ 完美快装 · 超能弹匣 +25%!', '#ffcf33', 19)
+        callout(pos.clone().addScaledVector(forward(), 6), '快速换弹成功 · 本弹匣伤害 +25%', '#ffcf33', 19)
       } else {
         activeReloadFail = true; loading += 0.28
         sfx.activeReload(false)
       }
     } else startReload()
   }
-  if (e.code === 'KeyO') { const p = pipeline.cyclePreset(); resize(); toast(`画质切换：${p.zh} (${p.en})`, 2.2); return }
-  if (e.code === 'KeyN') { const on = sfx.toggleBgm(); toast(on ? '背景音乐：开启' : '背景音乐：关闭', 1.8) }
+  if (e.code === 'KeyO') { const p = pipeline.cyclePreset(); resize(); toast(`画质已切换为${p.zh}`, 2.2); return }
+  if (e.code === 'KeyN') { const on = sfx.toggleBgm(); toast(on ? '已开启背景音乐' : '已关闭背景音乐', 1.8) }
   if (e.code === 'KeyM') sfx.toggleMute()
   if (e.code === 'KeyB') showVolumes = !showVolumes
   if (e.code === 'KeyP') $('quality').hidden = !$('quality').hidden
   if (e.code === 'KeyH') $('help').hidden = !$('help').hidden
-  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'ShiftLeft', 'ControlLeft', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) start()
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyC', 'ShiftLeft', 'ControlLeft', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { start(); if (active && !state.tutorialDone && e.code !== 'ShiftLeft' && e.code !== 'ControlLeft') { tutMoveKeys.add(e.code); if (tutMoveKeys.size >= 2) markTutorial('move') } }
+  if (e.code === 'KeyY' && !e.repeat && !operation && launchEl.hidden && !hangar.isOpen() && !state.tutorialDone) { skipTutorial(); return }
   if (e.code === 'KeyQ' && roll <= 0) {
     start(); roll = ROLL; markTutorial('dodge'); if (stats.ronin2) roninStepT = 4.0
     // Battlefield-Style Thermal Countermeasure Flares (Always deploys when off cooldown to spoof incoming homing missiles!)
@@ -2150,7 +2565,7 @@ onkeydown = e => {
         en = min(stats.maxEn, en + 22)
         overdriveCharge = min(100, overdriveCharge + 14 * stats.overdriveGainMul)
         styleScore = min(260, styleScore + 28)
-        callout(pos.clone().addScaledVector(forward(), 8), `热诱弹诱偏导弹 ×${decoyedCount}! // FLARES!`, '#ffcf33', 22)
+        callout(pos.clone().addScaledVector(forward(), 8), `诱饵引开了 ${decoyedCount} 枚导弹`, '#ffcf33', 22)
         reportContract('dodge_parry', decoyedCount)
       }
     }
@@ -2173,7 +2588,7 @@ onkeydown = e => {
       gamepad.rumble(0.55, 0.75, 180)
       sfx.perfectDodge()
       shockwave(pos, '#52ffff', 95, 0.42)
-      if (decoyedCount === 0) callout(pos.clone().addScaledVector(forward(), 8), '极限闪避 + 热诱弹 // BULLET TIME!', '#52ffff', 21)
+      if (decoyedCount === 0) callout(pos.clone().addScaledVector(forward(), 8), '闪避成功，已放出诱饵', '#52ffff', 21)
       reportContract('dodge_parry', 1)
       checkAchievements()
     } else if (decoyedCount === 0) {
@@ -2182,6 +2597,7 @@ onkeydown = e => {
   }
 }
 onkeyup = e => {
+  if (operation) { operation.up(e.code); return }
   keys[e.code] = false
   if (e.code === 'KeyE' && eHold) {
     eHold = false
@@ -2189,24 +2605,27 @@ onkeyup = e => {
     paintedTargets = []
   }
 }
-onblur = () => { eHold = false; paintedTargets = []; photoDrag = false; tapped.clear(); for (const k in keys) keys[k] = false; active = false }
+onblur = () => { if (operation) { operation.blur(); return } eHold = false; paintedTargets = []; photoDrag = false; tapped.clear(); for (const k in keys) keys[k] = false; active = false }
 oncontextmenu = e => e.preventDefault()
 onmousedown = e => {
+  if (operation) { operation.pointer(e); return }
   if (photoMode) {
     if (e.target.closest('#photo-bar')) return
     photoDrag = true; photoLastX = e.clientX; photoLastY = e.clientY
     return
   }
   if (hangar.isOpen()) {
-    if (!e.target.closest('.hg-shell')) { hangarDrag = true; hangarLastX = e.clientX }
+    if (!hangar.guide && !e.target.closest('.hg-shell')) { hangarDrag = true; hangarLastX = e.clientX }
     return
   }
   if (!launchEl.hidden || victoryOpen || paused) return
   start(); fx.requestPointerLock()?.catch(() => {}); keys[e.button] = true; tapped.add(e.button)
+  if (e.button === 0 && active) markTutorial('fire')
 }
-onmouseup = e => { photoDrag = false; hangarDrag = false; keys[e.button] = false }
-document.onpointerlockchange = () => { if (!document.pointerLockElement && !hangar.isOpen() && !photoMode && !paused && launchEl.hidden && !victoryOpen) { active = false; eHold = false; paintedTargets = []; tapped.clear(); keys[0] = keys[2] = false; $('help').hidden = false } }
+onmouseup = e => { if (operation) { operation.up(e.button); return } photoDrag = false; hangarDrag = false; keys[e.button] = false }
+document.onpointerlockchange = () => { if (!operation && !document.pointerLockElement && !hangar.isOpen() && !photoMode && !paused && launchEl.hidden && !victoryOpen) { active = false; eHold = false; paintedTargets = []; tapped.clear(); keys[0] = keys[2] = false; $('help').hidden = false } }
 onmousemove = e => {
+  if (operation) { operation.look(e); return }
   if (photoMode) {
     if (!photoDrag) return
     photoYaw -= (e.clientX - photoLastX) * 0.008
@@ -2227,6 +2646,7 @@ onmousemove = e => {
   }
 }
 onwheel = e => {
+  if (operation) return
   if (photoMode) { photoDist = T.MathUtils.clamp(photoDist + e.deltaY * 0.015, 4.5, 36); return }
   if (!hangar.isOpen() && active) { if (combatMode === 'gun') cycleGun(); else setCombatMode('gun') }
 }
@@ -2304,7 +2724,7 @@ function fireMissileSalvo(customTargets = []) {
   arsenal.triggerMissileKick()
   sfx.missileLaunch(count)
   shake = max(shake, 0.24)
-  callout(origin.clone().addScaledVector(fwd, 6), customTargets.length ? `多锁齐射 ×${count}` : cands.length ? `齐射锁定 ×${count}` : `微型导弹 ×${count}`, '#ffb830')
+  callout(origin.clone().addScaledVector(fwd, 6), customTargets.length ? `多目标导弹 ×${count}` : cands.length ? `追踪导弹 ×${count}` : `导弹 ×${count}`, '#ffb830')
 }
 
 // Enemy Homing Missiles & Battlefield-Style RWR Lock / Thermal Countermeasure State
@@ -2364,7 +2784,7 @@ function fireEnemyMissiles(origin, count = 2, shooter = null) {
     enemyMissiles.push({ o: m, v, age: 0, life: 6.5, smokeT: 0, decoyed: false, decoyPos: V(), shooter })
   }
   sfx.missileLaunch(count)
-  callout(origin.clone().add(V(0, 3.5, 0)), `⚠ 敌方追踪导弹齐射 ×${count}!`, '#ff2e50', 20)
+  callout(origin.clone().add(V(0, 3.5, 0)), `⚠ ${count} 枚追踪导弹来袭`, '#ff2e50', 20)
 }
 
 function detonateMissile(m) {
@@ -2420,7 +2840,7 @@ function bullet(p, dir, bad, opts = {}) {
   let spd = bad ? (opts.speed || 122) : (opts.speed || 162)
   if (bad && bad !== 'sniper') {
     // Realistic supersonic gunfire speed (115-145 m/s) + natural ballistic dispersion & crisp tracer flash!
-    spd = max(112, spd * 2.75)
+    spd = max(190, spd * 4.4)
     const disp = opts.spread ?? 0.032
     d.x += (rnd() - 0.5) * disp; d.y += (rnd() - 0.5) * disp; d.z += (rnd() - 0.5) * disp; d.normalize()
     vfx.spawnTracerStreak(p, d, 'enemy', 62)
@@ -2449,7 +2869,7 @@ function awardLoot(p, alloyGain, coreGain = 0, labelText = '', xpGain = 0, zoneI
   state.career.totalAlloyEarned = (state.career.totalAlloyEarned || 0) + a
   if (xpFinal > 0) addXP(xpFinal)
   saveProgress(state)
-  const tierTag = zTier.tier >= 2 ? ` [T${zTier.tier}]` : ''
+  const tierTag = zTier.tier >= 2 ? ` [${zTier.tier} 级]` : ''
   const msg = (labelText ? labelText + tierTag + '  ' : '') + (a ? `+${a} 合金` : '') + (coreGain ? `  +${coreGain} 晶核` : '')
   if (msg) callout(p, msg, coreGain ? '#52ffff' : '#ffcf33')
 }
@@ -2510,6 +2930,7 @@ function triggerSingularityVortex(p, baseDmg) {
 }
 
 function finalizeKill(f, source = 'gun') {
+  if (!f.o.visible) return // A chained elemental effect may already have resolved this kill.
   if (f.beam) f.beam.hide()
   const pan = spatialPan(f.o.position)
   if (!state.career) state.career = {}
@@ -2530,7 +2951,7 @@ function finalizeKill(f, source = 'gun') {
       shockwave(ally.o.position, '#42f8ff', 120, 0.44)
       vfx.triggerLight(ally.o.position, 0x42f8ff, 2.4)
       sfx.staggerBreak()
-      callout(ally.o.position.clone().add(V(0, 4, 0)), '光链回流 EMP · 护盾粉碎失衡！', '#52ffff', 21)
+      callout(ally.o.position.clone().add(V(0, 4, 0)), '支援中断，敌人失去护盾', '#52ffff', 21)
       wound(ally, stats.weaponDmg * 1.5, 'blast')
     }
     f.supportTarget = null
@@ -2539,7 +2960,7 @@ function finalizeKill(f, source = 'gun') {
     sfx.explode(f.kind === 'boss' ? 1.85 : 1.55, 'normal', pan)
     vfx.spawnChainExplosion(f.o.position, f.kind === 'boss' ? 2.2 : 1.85, () => sfx.explode(1.1, 'normal', spatialPan(f.o.position)))
     shake = max(shake, f.kind === 'boss' ? 1.25 : 0.95)
-    triggerKillCam(f.isApex ? 'APEX WARDEN DESTROYED // 终焉审神者击坠' : f.kind === 'boss' ? 'GUARDIAN DESTROYED // 轨道守卫者击坠' : f.kind === 'dreadnought' ? 'DREADNOUGHT SUNK // 天穹无畏堡垒击沉' : f.kind === 'cruiser' ? 'DESTROYER SUNK // 铁穹空天驱逐舰击沉' : f.kind === 'carrier' ? 'CARRIER SUNK // 蜂群母舰击沉' : `TITAN ELIMINATED // ${f.subBossName || '巨像攻城舰'}击坠`)
+    triggerKillCam(f.isApex && f.kind === 'boss' ? '重型指挥舰已击毁' : f.kind === 'boss' ? `${f.subBossName || '大坝守卫'}已击毁` : f.kind === 'dreadnought' ? '重型战舰已击毁' : f.kind === 'cruiser' ? '巡洋舰已击毁' : f.kind === 'carrier' ? '无人机母舰已击毁' : `${f.subBossName || '攻城舰'}已击毁`)
   } else {
     sfx.explode(isLargeBlast ? 1.28 : 1.0, 'normal', pan)
     spawnExplosion(f.o.position, isLargeBlast ? 1.48 : 1.05)
@@ -2554,12 +2975,12 @@ function finalizeKill(f, source = 'gun') {
   hitMark.t = 0.34; hitMark.kind = 'kill'
   sfx.killConfirm(heat)
   gamepad.rumble(isBossTier ? 0.9 : 0.45, 0.6, isBossTier ? 280 : 120)
-  const foeLabel = f.subBossName || ({ boss: '轨道守卫者', dreadnought: '天穹无畏堡垒', valkyrie_ace: '苍白影翼王牌', titan: '巨像攻城舰', carrier: '蜂群空天母舰', cruiser: '铁穹空天驱逐舰', artillery_barge: '重炮轰击舰', aegis_weaver: '光幕支援机', gunship: '蝰蛇重装炮艇', vanguard: '赤骸强袭重甲机', heavy: '神盾重甲兵', sniper: '游隼狙击机', interceptor: '红莲截击机', bomber: '雷霆布雷舰', berserker: '影刃近卫机', turret: '防空炮塔', hunter: '猎手无人机' }[f.kind] || '敌方单位')
-  const srcLabel = source === 'melee' || source === 'execute' ? '相位光刃' : source === 'missile' ? '多锁导弹' : source === 'singularity' ? '奇点重力炮' : source === 'blast' ? '殉爆冲击波' : stats.weapon.zh
-  pushKillFeed(`破空-01 [${srcLabel}] 击坠 ${foeLabel}${heat >= 2 ? ` · ${heat}连杀` : ''}`, isBossTier ? '#ffcf33' : heat >= 3 ? '#ff5884' : '#52f8ff')
+  const foeLabel = f.subBossName || ({ boss: '大坝守卫', dreadnought: '重型战舰', valkyrie_ace: '王牌战机', titan: '攻城舰', carrier: '无人机母舰', cruiser: '巡洋舰', artillery_barge: '重炮舰', aegis_weaver: '支援机', gunship: '炮艇', vanguard: '重甲机', heavy: '护盾机', sniper: '狙击机', interceptor: '拦截机', bomber: '布雷舰', berserker: '近战机', turret: '防空炮', hunter: '无人机' }[f.kind] || '敌机')
+  const srcLabel = source === 'melee' || source === 'execute' ? '光刃' : source === 'missile' ? '导弹' : source === 'singularity' ? '重力炮' : source === 'blast' ? '爆炸' : stats.weapon.zh
+  pushKillFeed(`[${srcLabel}] 击毁${foeLabel}${heat >= 2 ? ` · ${heat}连击` : ''}`, isBossTier ? '#ffcf33' : heat >= 3 ? '#ff5884' : '#52f8ff')
   state.career.maxHeat = max(state.career.maxHeat || 0, heat)
   if (heat === 5 && radioTimer <= 0 && state.wingmanEnabled !== false) {
-    sayRadio('影隼-02：「五连击坠！指挥官这波空战太帅了，我来替你掩护侧翼！」', false, 4.5)
+    sayRadio('影隼：「一口气打下五架！侧面交给我，你继续往前。」', false, 4.5)
   }
   if (atmosphere.uRain.value > 0.5) { state.stormKills = (state.stormKills || 0) + 1; reportContract('storm_kill', 1) }
   if (overdriveTime > 0) reportContract('overdrive_kill', 1)
@@ -2580,7 +3001,7 @@ function finalizeKill(f, source = 'gun') {
     iaidoStacks = min(3, iaidoStacks + 1); iaidoDecayT = 10.0
     shield = min(stats.maxShield, shield + Math.round(stats.maxShield * 0.28))
     en = min(stats.maxEn, en + 45)
-    callout(pos.clone().addScaledVector(forward(), 5), `✦ 居合叠层 ×${iaidoStacks} (+${iaidoStacks * 30}%刃伤)`, '#d072ff', 18)
+    callout(pos.clone().addScaledVector(forward(), 5), `连斩 ${iaidoStacks} 次，光刃伤害 +${iaidoStacks * 30}%`, '#d072ff', 18)
   }
   clearOwnerOrbs(f)
   if (source === 'melee' || source === 'execute' || stats.killHpGain >= 160) {
@@ -2596,15 +3017,19 @@ function finalizeKill(f, source = 'gun') {
     f.respawn = -1
     if (state.waypoint?.id === 'apex_raid') state.waypoint = null
     sfx.fanfare()
-    awardLoot(f.o.position, APEX_RAID_DEF.rewardAlloy, APEX_RAID_DEF.rewardCores, '终焉审神者击破！', APEX_RAID_DEF.xp)
-    showBanner('APEX RAID CONQUERED', '终焉审神者 · 已彻底击坠！', `获得 +${APEX_RAID_DEF.rewardAlloy} 合金 · +${APEX_RAID_DEF.rewardCores} 晶核 · 传说战绩已载入档案`, 4.2)
-  } else if (f.kind === 'boss') {
-    state.bossKills++; f.respawn = 100; missionPhase = 3; victoryTimer = 2.0
-    awardLoot(f.o.position, 280, 4, '轨道守卫者击破！', 320)
-    showBanner('TARGET DESTROYED', '轨道守卫者已击坠', '北境巨坝封锁解除 · 正在接入凯旋结算', 3.4)
+    awardLoot(f.o.position, APEX_RAID_DEF.rewardAlloy, APEX_RAID_DEF.rewardCores, '击毁重型指挥舰', APEX_RAID_DEF.xp)
+    showBanner('挑战完成', '重型指挥舰已击毁', `获得 ${APEX_RAID_DEF.rewardAlloy} 合金和 ${APEX_RAID_DEF.rewardCores} 晶核`, 4.2)
+  } else if (f === boss) {
+    state.campaignDamCleared = true; state.bossKills++; f.respawn = 100; missionPhase = 3; victoryTimer = 2.0
+    awardLoot(f.o.position, 280, 4, '击败大坝守卫', 320)
+    showBanner('任务完成', '大坝守卫已被击败', '北部大坝的封锁已解除', 3.4)
     const ch5 = CHAPTERS.find(c => c.id === 5)
     if (ch5?.commsClear?.length) queueStoryComms(ch5.commsClear, 5)
-    else sayRadio('林岚舰长：「目标坠毁！北境巨坝轨道炮台彻底停机，五十年的封锁到此为止。干得好，破空-01，返航苍穹号休整。」', 'vo_boss_down', 12)
+    else sayRadio('林岚舰长：「五十年的封锁终于结束了。走，回苍穹号！」', 'vo_boss_down', 12)
+  } else if (f.arenaTag && f.kind === 'boss') {
+    // Round 3 pays once, after the entire squad is down.
+    f.respawn = -1
+    saveProgress(state)
   } else if (f.subBossId && f.subBossDef) {
     const sb = f.subBossDef
     f.respawn = -1
@@ -2612,61 +3037,61 @@ function finalizeKill(f, source = 'gun') {
     if (!state.subBossesCleared.includes(sb.id)) state.subBossesCleared.push(sb.id)
     if (state.waypoint?.id === sb.id) state.waypoint = null
     sfx.fanfare()
-    awardLoot(f.o.position, sb.rewardAlloy, sb.rewardCores, `${sb.name} 击沉！`, sb.xp)
-    showBanner(`OP 0${sb.chapter} COMPLETE`, `${sb.name} 已击沉！`, `章节目标达成 · 获得 +${sb.rewardAlloy} 合金 +${sb.rewardCores} 晶核`, 3.8)
+    awardLoot(f.o.position, sb.rewardAlloy, sb.rewardCores, `击败${sb.name}`, sb.xp)
+    showBanner(`第 ${sb.chapter} 章完成`, `击败${sb.name}`, `获得 ${sb.rewardAlloy} 合金和 ${sb.rewardCores} 晶核`, 3.8)
     const chDef = CHAPTERS.find(c => c.subBoss === sb.id)
     if (chDef?.commsClear?.length) queueStoryComms(chDef.commsClear, chDef.id)
-    else sayRadio(`林岚舰长：「确认「${sbDefName(sb)}」沉没！第 ${sb.chapter} 幕区域封锁彻底瓦解，向下一座中继战区推进！」`, 'vo_event_clear', 9)
+    else sayRadio(`林岚舰长：「${sbDefName(sb)}被击毁了。去下一个目标吧。」`, 'vo_event_clear', 9)
   } else if (f.kind === 'carrier') {
     f.respawn = -1
     state.career.carriersDown = (state.career.carriersDown || 0) + 1
-    awardLoot(f.o.position, 185, 2 * surgeMul, '蜂群母舰击沉！', 180)
+    awardLoot(f.o.position, 185, 2 * surgeMul, '击毁无人机母舰', 180)
   } else if (f.kind === 'artillery_barge') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 240
-    awardLoot(f.o.position, 128, 2 * surgeMul, '重炮轰击舰击沉！', 145 * surgeMul, f.region)
+    awardLoot(f.o.position, 128, 2 * surgeMul, '击毁重炮舰', 145 * surgeMul, f.region)
   } else if (f.kind === 'aegis_weaver') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 220
-    awardLoot(f.o.position, 72, 1 * surgeMul, '光幕支援机击坠 · EMP 断链', 90 * surgeMul, f.region)
+    awardLoot(f.o.position, 72, 1 * surgeMul, '击落支援机，护盾已断开', 90 * surgeMul, f.region)
   } else if (f.kind === 'dreadnought') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 320
     state.career.dreadnoughtsDown = (state.career.dreadnoughtsDown || 0) + 1
-    awardLoot(f.o.position, 520, 6 * surgeMul, '天穹无畏堡垒击沉！', 340 * surgeMul, f.region)
+    awardLoot(f.o.position, 520, 6 * surgeMul, '击毁重型战舰', 340 * surgeMul, f.region)
   } else if (f.kind === 'valkyrie_ace') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 240
-    awardLoot(f.o.position, 145, 2 * surgeMul, '苍白影翼王牌击坠！', 160 * surgeMul, f.region)
+    awardLoot(f.o.position, 145, 2 * surgeMul, '击落王牌战机', 160 * surgeMul, f.region)
   } else if (f.kind === 'cruiser') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 260
-    awardLoot(f.o.position, 165, 2 * surgeMul, '铁穹空天驱逐舰击沉！', 165, f.region)
+    awardLoot(f.o.position, 165, 2 * surgeMul, '击毁巡洋舰', 165, f.region)
   } else if (f.kind === 'gunship') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 220
-    awardLoot(f.o.position, 78, 1 * surgeMul, '蝰蛇重装炮艇击坠', 88 * surgeMul)
+    awardLoot(f.o.position, 78, 1 * surgeMul, '击落炮艇', 88 * surgeMul)
   } else if (f.kind === 'vanguard') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 220
-    awardLoot(f.o.position, 92, 1 * surgeMul, '赤骸强袭重甲机击坠', 100 * surgeMul)
+    awardLoot(f.o.position, 92, 1 * surgeMul, '击落重甲机', 100 * surgeMul)
   } else if (f.kind === 'titan') {
     f.respawn = -1
-    awardLoot(f.o.position, 145, 2 * surgeMul, '巨像攻城舰击沉！', 140)
+    awardLoot(f.o.position, 145, 2 * surgeMul, '击毁攻城舰', 140)
   } else if (f.kind === 'bomber') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 210
-    awardLoot(f.o.position, 66, 1 * surgeMul, '雷霆布雷舰击沉', 75 * surgeMul)
+    awardLoot(f.o.position, 66, 1 * surgeMul, '击毁布雷舰', 75 * surgeMul)
   } else if (f.kind === 'berserker') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 210
-    awardLoot(f.o.position, 62, 1 * surgeMul, '影刃近卫机击坠', 70 * surgeMul)
+    awardLoot(f.o.position, 62, 1 * surgeMul, '击落近战机', 70 * surgeMul)
   } else if (f.kind === 'interceptor') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 200
-    awardLoot(f.o.position, 38, surgeMul > 1 ? 1 : 0, heat > 1 ? 'ACE DOWN ×' + heat : '红莲截击机击坠', 42 * surgeMul)
+    awardLoot(f.o.position, 38, surgeMul > 1 ? 1 : 0, heat > 1 ? '连续击落 ×' + heat : '击落拦截机', 42 * surgeMul)
   } else if (f.kind === 'heavy') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 210
-    awardLoot(f.o.position, 54, 1 * surgeMul, heat > 1 ? 'HEAVY DOWN ×' + heat : '神盾重甲击毁', 65 * surgeMul)
+    awardLoot(f.o.position, 54, 1 * surgeMul, heat > 1 ? '连续击落 ×' + heat : '击落护盾机', 65 * surgeMul)
   } else if (f.kind === 'sniper') {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 210
-    awardLoot(f.o.position, 44, 1 * surgeMul, '游隼狙击机击坠', 55 * surgeMul)
+    awardLoot(f.o.position, 44, 1 * surgeMul, '击落狙击机', 55 * surgeMul)
   } else if (f.kind === 'turret') {
     f.respawn = 240
-    awardLoot(f.o.position, 48, 0, '防空炮塔摧毁', 50)
+    awardLoot(f.o.position, 48, 0, '摧毁防空炮', 50)
   } else {
     f.respawn = (f.eventTag || f.bountyTag || f.arenaTag) ? -1 : 200
-    awardLoot(f.o.position, (f.eventTag || f.bountyTag || f.arenaTag) ? 38 : 22, surgeMul > 1 ? 1 : 0, heat > 1 ? 'KILL ×' + heat : 'TARGET DOWN', 25 * surgeMul)
+    awardLoot(f.o.position, (f.eventTag || f.bountyTag || f.arenaTag) ? 38 : 22, surgeMul > 1 ? 1 : 0, heat > 1 ? '连续击落 ×' + heat : '击落敌机', 25 * surgeMul)
   }
   checkAchievements()
 }
@@ -2676,9 +3101,9 @@ function sbDefName(sb) { return sb.name.split('·')[0].trim() }
 const _wpTmp = V()
 function wound(f, dmg, source = 'gun', isWeakpoint = false) {
   if (!f.o.visible || f.dying > 0) return
-  if (f.kind === 'boss' && !f.isApex && relays.some(r => r.act !== 2 && !r.cleared)) {
+  if (f === boss && innerRemaining() > 0) {
     sfx.blockedHit(); burst(f.o.position, '#ff2b55', 6, 'spark')
-    callout(f.o.position, '护盾激活 — 需先拔除内湾 4 座中继塔', '#ff4666')
+    callout(f.o.position, `还有 ${innerRemaining()} 座中继塔在给大坝供电`, '#ff4666')
     return
   }
   // Destiny 2 Resonance Shield Phase Immunity (break orbiting golden Resonance Orbs to open 1.85x-2.0x DPS Window!)
@@ -2686,7 +3111,7 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
     const leftOrbs = resonanceOrbs.filter(o => o.owner === f && o.alive).length
     if (leftOrbs > 0) {
       sfx.blockedHit(); burst(f.o.position, '#ffcf38', 5, 'spark')
-      callout(f.o.position, `相位免疫 · 击破环绕谐振信标 (${leftOrbs})`, '#ffdf48', 17)
+      callout(f.o.position, `先打掉剩下的 ${leftOrbs} 个护盾节点`, '#ffdf48', 17)
       return
     }
     f.resImmune = false
@@ -2718,7 +3143,7 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
     f.volatile = false
     shockwave(f.o.position, '#c26cff', 115, 0.42)
     vfx.triggerLight(f.o.position, 0xc26cff, 2.2)
-    callout(f.o.position.clone().add(V(0, 4, 0)), '✦ 虚空紫晶连环引爆！', '#d888ff', 19)
+    callout(f.o.position.clone().add(V(0, 4, 0)), '连环爆炸', '#d888ff', 19)
     applyBlastDamage(f.o.position, 16, stats.weaponDmg * 2.2 * (stats.skillDmgMul || 1), { hitFoes: true, exclude: f, source: 'blast' })
   }
 
@@ -2738,7 +3163,7 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
       f.bossLaserWarn = 0; f.bossLaserT = 0; f.missileLock = 0
       hitstop = max(hitstop, 0.045)
       styleScore = min(260, styleScore + 26)
-      shockwave(f.o.position, '#4ef6ff', 118, 0.44); callout(f.o.position, 'ARMOR BREAK · 破甲失衡!', '#ffcf33', 20)
+      shockwave(f.o.position, '#4ef6ff', 118, 0.44); callout(f.o.position, '护盾已破，敌人失去平衡', '#ffcf33', 20)
       sfx.staggerBreak()
       reportContract('shield_break', 1)
       // Brand/Exotic shield-break triggers!
@@ -2794,7 +3219,7 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
       if (overdriveTime <= 0) overdriveCharge = min(100, overdriveCharge + 14 * stats.overdriveGainMul)
       shockwave(f.o.position, '#ffcf33', 135, 0.48)
       vfx.triggerLight(f.o.position, 0xffcf33, 2.6)
-      callout(f.o.position, 'ACS OVERLOAD · 架势崩解 1.28×!', '#ffdf48', 22)
+      callout(f.o.position, '敌人已失衡，趁现在攻击', '#ffdf48', 22)
       sfx.staggerBreak()
     }
   }
@@ -2838,9 +3263,9 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
       shockwave(wpWorld, '#ffdf48', 165, 0.52)
       shockwave(wpWorld, '#52ffff', 120, 0.42)
       sfx.staggerBreak()
-      callout(wpWorld.clone().add(V(0, 3.6, 0)), '★ CORE SHATTERED · 反应堆熔毁！', '#ffdf48', 22)
+      callout(wpWorld.clone().add(V(0, 3.6, 0)), '★ 反应堆已击破', '#ffdf48', 22)
     } else {
-      callout(wpWorld.clone().add(V(0, 2.8, 0)), '★ WEAKPOINT 1.65×!', '#ffdf48', 18)
+      callout(wpWorld.clone().add(V(0, 2.8, 0)), `★ 命中弱点，伤害 ×${critMul.toFixed(2)}`, '#ffdf48', 18)
     }
   }
   if (hitMark.t <= 0.12 || hitMark.kind !== 'kill') { hitMark.t = 0.22; hitMark.kind = (isCritHit || isWeakpoint) ? 'crit' : 'hit' }
@@ -2861,8 +3286,8 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
     spawnResonanceOrbs(f, 'foe', orbCnt, 20)
     shockwave(f.o.position, '#ffcf38', 155, 0.52); vfx.triggerLight(f.o.position, 0xffcf38, 2.8)
     sfx.subBossAlert()
-    showBanner('PHASE SHIELD // 谐振免疫机制', `${f.subBossName || '区域首领'} 启动相位免疫盾！`, `精准击破 ${orbCnt} 枚环绕金色「谐振信标」，触发 1.85× 瘫痪输出窗口！`, 3.6)
-    sayRadio(`诺亚 // ISAC-9：「侦测到首领启动谐振相位盾！不要浪费弹药硬打本体，击碎环绕的 ${orbCnt} 枚金色信标即可瞬间破盾！」`, false, 6.5)
+    showBanner('首领开启护盾', `先打掉 ${orbCnt} 个金色护盾节点`, `护盾破裂后，对${f.subBossName || '首领'}的伤害变为 1.85 倍`, 3.6)
+    sayRadio(`诺亚：「先打掉首领周围的 ${orbCnt} 个金色护盾节点。」`, false, 6.5)
   }
   if (f.kind === 'boss' && f.hp > 0) {
     const pct = f.hp / f.maxHp
@@ -2879,9 +3304,9 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
         bullet(f.o.position, bDir, true, { speed: 44, shooter: f })
       }
       shockwave(f.o.position, '#ff2d55', 165, 0.55); vfx.triggerLight(f.o.position, 0xff2d55, 2.8)
-      showBanner('RAID PHASE 02 // 谐振水晶护盾', '轨道守卫者 · 免疫相位盾 + 螺旋弹幕', '击破 3 枚绕轨金色谐振水晶，开启 6 秒 2.0× 核心输出窗口！', 3.8)
+      showBanner('第二阶段', `${f.subBossName || '大坝守卫'}开启护盾`, '打掉 3 个金色护盾节点，接下来 6.2 秒伤害翻倍', 3.8)
       sfx.bossLaser()
-      sayRadio('苍白爵士 · 陆烬：「守卫者切入二阶段免疫盾了！躲开螺旋弹幕，打碎那三枚绕轨谐振水晶就能瘫痪它的主核！」', false, 7.5)
+      sayRadio('陆烬：「躲开旋转的炮火，打掉那三个金色护盾节点！」', false, 7.5)
     } else if (f.bossPhase === 2 && pct <= 0.30) {
       f.bossPhase = 3; hitstop = 0.045
       f.resImmune = true
@@ -2895,7 +3320,7 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
         bullet(f.o.position, bDir, true, { speed: 48, shooter: f })
       }
       shockwave(f.o.position, '#ff942e', 180, 0.58); vfx.triggerLight(f.o.position, 0xff942e, 3.0)
-      showBanner('RAID PHASE 03 · OVERLOAD', '最终熔毁协议 · 击碎最后 3 枚谐振水晶！', '破盾后 2.0× 决战输出窗口 · 彻底终结轨道守卫者！', 3.6)
+      showBanner('最后阶段', '打掉最后 3 个护盾节点', `破盾后伤害翻倍，集中火力攻击${f.subBossName || '大坝守卫'}`, 3.6)
       sfx.bossLaser()
     }
   }
@@ -2916,7 +3341,7 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
       shake = max(shake, 0.72)
       f.deathVel.set((rnd() - 0.5) * 5, -4.5, (rnd() - 0.5) * 5)
       f.deathSpin.set((rnd() - 0.5) * 0.34, (rnd() - 0.5) * 0.22, (rnd() < 0.5 ? -1 : 1) * 0.65)
-      callout(f.o.position, f.kind === 'boss' ? 'CRITICAL MELTDOWN · 核心临界殉爆!' : 'HULL BREACH · 巨舰殉爆沉没!', '#ff6a28', 22)
+      callout(f.o.position, f.kind === 'boss' ? '核心即将爆炸' : '战舰即将爆炸', '#ff6a28', 22)
       sfx.explode(1.15, 'normal', spatialPan(f.o.position))
       vfx.spawnDebrisBurst(f.o.position, 14, 1.4)
     } else {
@@ -2930,6 +3355,21 @@ function wound(f, dmg, source = 'gun', isWeakpoint = false) {
       vfx.spawnDebrisBurst(f.o.position, 8, 0.8)
     }
   }
+}
+
+function resetRelays() {
+  hackingRelay = null
+  hackTickAccum = 0
+  hackBeam.hide()
+  for (const r of relays) {
+    clearOwnerOrbs(r)
+    r.cleared = state.relaysCleared.includes(r.id)
+    r.locked = r.lockdownDone = false
+    r.hackProg = r.hitFlash = 0
+    r.hp = r.cleared ? 0 : r.maxHp
+    r.beam.material = r.cleared ? cyanBeamMat : redBeamMat
+  }
+  missionPhase = currentPhase()
 }
 
 function purifyRelay(r, hacked = false) {
@@ -2951,28 +3391,28 @@ function purifyRelay(r, hacked = false) {
         f.staggerT = 3.2
       }
     }
-    callout(r.o.position.clone().add(V(0, 6, 0)), '电磁过载骇入成功 · 双倍赏金 + 全场EMP!', '#52ffff', 22)
+    callout(r.o.position.clone().add(V(0, 6, 0)), '中继塔已关闭，附近敌人的护盾已消失', '#52ffff', 22)
   }
-  triggerKillCam(`RELAY PURIFIED // ${r.name} 已净化`)
-  awardLoot(r.o.position, hacked ? 210 : 105, hacked ? 3 : 2, `${r.name} 已净化`, hacked ? 180 : 120)
+  triggerKillCam(`${r.name}已关闭`)
+  awardLoot(r.o.position, hacked ? 210 : 105, hacked ? 3 : 2, `关闭${r.name}`, hacked ? 180 : 120)
 
   const sbMatch = SUB_BOSS_SITES.find(sb => sb.needRelay === r.id)
-  const innerLeft = relays.filter(v => v.act !== 2 && !v.cleared).length
+  const innerLeft = innerRemaining()
   const totalLeft = relays.filter(v => !v.cleared).length
   const chRelay = CHAPTERS.find(c => c.relay === r.id)
   if (chRelay?.commsRelay?.length) queueStoryComms(chRelay.commsRelay, chRelay.id)
+  if (r.act !== 2 && innerLeft === 0) missionPhase = 2
   if (sbMatch && !(state.subBossesCleared || []).includes(sbMatch.id)) {
     spawnSubBoss(sbMatch)
   } else if (r.act !== 2 && innerLeft === 0) {
-    missionPhase = 2
     // Dramatic 3.5s Shield Collapse Cinematic Set-Piece framing the Northern Dam & Awakening Boss!
-    triggerCineFocus(boss.o.position, 3.5, 'SHIELD COLLAPSED // 北境巨坝护盾碎裂 · 轨道守卫者觉醒')
-    showBossIntro('FINAL BOSS AWAKENED', '轨道守卫者', 'ORBITAL CITADEL WARDEN // CLASS-S', 3.4)
-    sayRadio('林岚舰长：「内湾四座中继塔全灭！北境巨坝的能源屏障碎了！破空-01，即刻北上轨道炮台，把守卫者拆成废铁！」', 'vo_relay_3', 10)
+    triggerCineFocus(boss.o.position, 3.5, '北部大坝的护盾已消失')
+    showBossIntro('北部大坝', '大坝守卫', '避开激光，瞄准反应堆', 3.4)
+    sayRadio('林岚舰长：「四座塔都关了。向北飞，去击败大坝守卫！」', 'vo_relay_3', 10)
   } else {
-    showBanner('RELAY PURIFIED', `${r.name} 已净化`, `剩余信号塔 ${totalLeft}/${relays.length} · 战区控制权大幅动摇`, 3.2)
+    showBanner('任务进展', `${r.name}已关闭`, `全图还有 ${totalLeft} 座中继塔`, 3.2)
     if (!chRelay?.commsRelay?.length) {
-      sayRadio(innerLeft === 3 ? '林岚舰长：「确认第一座中继塔离线，干得漂亮。北境大坝护盾功率下降，继续推进拔除剩余节点！」' : '林岚舰长：「又一座中继塔已拔除！旧封锁网岌岌可危，一鼓作气解决剩余节点！」', innerLeft === 3 ? 'vo_relay_1' : 'vo_relay_2', 10)
+      sayRadio(innerLeft === 3 ? '林岚舰长：「第一座塔关掉了，大坝的护盾正在减弱。还有三座，继续！」' : '林岚舰长：「又关掉一座塔。跟着罗盘上的标记去下一处吧。」', innerLeft === 3 ? 'vo_relay_1' : 'vo_relay_2', 10)
     }
   }
 
@@ -2980,24 +3420,24 @@ function purifyRelay(r, hacked = false) {
   if (innerLeft === 3 && r.act !== 2) {
     showTacticalChoice({
       id: 'tc_beat_1',
-      title: '舰桥战术分支 · 截击或超载',
-      desc: '首座中继塔离线，敌军后勤频道出现短暂混乱。指挥官，请选择立即执行的战场支援协议：',
+      title: '你需要哪种支援？',
+      desc: '第一座中继塔已关闭。苍穹号可以送来补给，也可以马上修好你的机甲。',
       a: {
-        label: '呼叫前方紧急空投物资舱 (+260合金/+3晶核)',
+        label: '呼叫空投，领取 260 合金和 3 晶核',
         run: () => {
           const dropP = pos.clone().addScaledVector(forward(), 65); dropP.y = max(14, sampleFloor(dropP.x, dropP.z) + 5.5)
           if (activeEvent?.beacon) activeEvent.beacon.dispose()
-          activeEvent = { name: '舰桥紧急空投', region: currentRegion.id, x: dropP.x, y: dropP.y, z: dropP.z, kind: 'supply', squad: [], beacon: vfx.createSupplyBeacon(dropP), ttl: 80 }
+          activeEvent = { name: '母舰空投', region: currentRegion.id, x: dropP.x, y: dropP.y, z: dropP.z, kind: 'supply', squad: [], beacon: vfx.createSupplyBeacon(dropP), ttl: 80 }
           sfx.supplyDrop()
-          toast('空投信标已投放至前方 65m！', 2.6)
+          toast('补给在前方 65 米处', 2.6)
         },
       },
       b: {
-        label: '主舰火控直连：立满破空超载 + 冷却归零',
+        label: '修复机甲，充满超载，重置技能冷却',
         run: () => {
           overdriveCharge = 100; missileCool = 0; wingCool = 0; orbitalCool = 0; shield = stats.maxShield; hp = stats.maxHp
           shockwave(pos, '#52ffff', 130, 0.45)
-          toast('全系统超载直连完成！[V]超载 / [X]轨道舰炮已就绪！', 2.8)
+          toast('已修复机甲。按 [V] 开启超载，[X] 呼叫炮击', 2.8)
         },
       },
     })
@@ -3009,17 +3449,17 @@ function purifyRelay(r, hacked = false) {
     }
     showTacticalChoice({
       id: 'tc_beat_2',
-      title: '雷暴锋面逼近 · 舰桥火力决策',
-      desc: '强电磁风暴正席卷流域，敌军防空网出现裂口。请选择苍穹号立即执行的支援指令：',
+      title: '雷暴来了',
+      desc: '雷暴干扰了敌人的防空系统。要让苍穹号帮你找敌人，还是直接开炮？',
       a: {
-        label: '发射广域高频扫描脉冲（全场透视 40 秒）',
+        label: '标出附近的目标，持续 40 秒',
         run: () => {
           scanMarkTime = 40; scanAnim = 1.4; scan.origin.value.copy(pos); scan.radius.value = 0; scan.alpha.value = 1
-          sfx.scan(); toast('广域高频脉冲已标定全图目标 40 秒！', 2.6)
+          sfx.scan(); toast('已标出附近的目标，持续 40 秒', 2.6)
         },
       },
       b: {
-        label: '立即向最近敌群倾泻一次免费轨道主炮轰炸！',
+        label: '免费炮击最近的敌人一次',
         run: () => {
           const nearF = foes.filter(f => f.o.visible && f.dying <= 0).sort((a, b) => a.o.position.distanceTo(pos) - b.o.position.distanceTo(pos))[0]
           triggerOrbitalStrike(nearF ? nearF.o.position : pos.clone().addScaledVector(forward(), 85))
@@ -3041,8 +3481,8 @@ function hitRelay(r, dmg) {
     shockwave(r.o.position, '#ffcf33', 120, 0.45)
     sfx.subBossAlert()
     spawnResonanceOrbs(r, 'relay', 2, 13)
-    showBanner('RELAY LOCKDOWN // 护盾节点机制', `${r.name} 应急护盾启动！`, '击碎 2 枚环绕护盾节点 或 贴近 28m 按 [F] 电磁骇入（双倍赏金 + 全场 EMP）！', 3.6)
-    sayRadio('诺亚 // ISAC-9：「中继塔切入保护协议！您可以直接点射环绕的两枚护盾节点，或飞近 28m 按 [F] 骇入直接过载引爆！」', false, 6.8)
+    showBanner('中继塔开启护盾', `打掉${r.name}周围的两个金色护盾节点`, '也可以飞到 28 米内按 [F] 入侵中继塔，获得额外奖励', 3.6)
+    sayRadio('诺亚：「打掉两个金色节点，或飞到 28 米内按 [F] 入侵。」', false, 6.8)
   }
   if (r.hp <= 0) purifyRelay(r, false)
 }
@@ -3056,7 +3496,7 @@ function hitCrystal(c, dmg) {
     shockwave(c.o.position, '#52ffff', 95, 0.4)
     vfx.triggerLight(c.o.position, 0x52ffff, 1.6)
     sfx.crystalHit(true)
-    awardLoot(c.o.position, 42, 1, '高能晶核采集', 40)
+    awardLoot(c.o.position, 42, 1, '采集晶核', 40)
     reportContract('loot_node', 1)
   }
 }
@@ -3064,11 +3504,11 @@ function hitCrystal(c, dmg) {
 // Dynamic World Event Spawner (3 Distinct Event Types: Intercept / Orbital Supply Drop / Crystal Surge!)
 function spawnWorldEvent() {
   const pool = [
-    { name: '东峡湾运输编队过境', region: 'shipyard', x: 230, y: 34, z: -120 },
-    { name: '矿坑精英小队突袭', region: 'quarry', x: -230, y: 36, z: -140 },
-    { name: '凌风天桥高空拦截', region: 'skyline', x: 42, y: 122, z: -372 },
-    { name: '绯红峡礁海盗袭扰', region: 'reef', x: 265, y: 26, z: 152 },
-    { name: '苍穹号外围防空警报', region: 'hub', x: 28, y: 58, z: 95 },
+    { name: '运输队经过旧船坞', region: 'shipyard', x: 230, y: 34, z: -120 },
+    { name: '水晶矿坑遭到突袭', region: 'quarry', x: -230, y: 36, z: -140 },
+    { name: '风车山上空出现敌机', region: 'skyline', x: 42, y: 122, z: -372 },
+    { name: '海盗袭击红礁湾', region: 'reef', x: 265, y: 26, z: 152 },
+    { name: '敌机靠近苍穹号', region: 'hub', x: 28, y: 58, z: 95 },
   ]
   const pick = pool[Math.floor(rnd() * pool.length)]
   const rollKind = rnd()
@@ -3082,10 +3522,10 @@ function spawnWorldEvent() {
     for (const s of [-1, 1]) {
       squad.push(spawnFoe({ kind: 'interceptor', region: pick.region, home: V(pick.x + s * 22, pick.y + 10, pick.z - 12), hpBase: 7, scale: 1.18, orbitR: 26, bob: 5, eventTag: true }))
     }
-    activeEvent = { ...pick, name: '敌军晶核护航舰队', kind, squad, beacon: null, ttl: 100 }
+    activeEvent = { ...pick, name: '晶核运输队', kind, squad, beacon: null, ttl: 100 }
     sfx.subBossAlert()
-    showBanner('CRYSTAL CONVOY RAID', `晶核护航舰队过境 · ${pick.region.toUpperCase()}`, '雷霆布雷舰 + 影刃近卫机 + 红莲截击翼 · 全歼赏金 +340 合金 +4 晶核！', 3.6)
-    sayRadio(`苍穹号舰桥：「截获敌军高价值雷霆布雷舰与影刃护航编队！立刻前往 ${pick.region.toUpperCase()} 空域将其全数拦截！」`, 'vo_event_start', 8.5)
+    showBanner('拦截运输队', `晶核运输队正在经过${REGIONS.find(r => r.id === pick.region)?.zh || '标记处'}`, '击毁布雷舰和三架护航机，获得 340 合金和 4 晶核', 3.6)
+    sayRadio(`苍穹号：「${REGIONS.find(r => r.id === pick.region)?.zh || '标记处'}附近发现一支运送晶核的舰队。去拦住它们！」`, 'vo_event_start', 8.5)
   } else if (kind === 'supply') {
     const sy = max(12, sampleFloor(pick.x, pick.z) + 5.5)
     beacon = vfx.createSupplyBeacon(V(pick.x, sy, pick.z))
@@ -3098,8 +3538,8 @@ function spawnWorldEvent() {
     }
     activeEvent = { ...pick, y: sy, kind, squad, beacon, ttl: 95 }
     sfx.supplyDrop()
-    showBanner('ORBITAL SUPPLY DROP', `空投补给舱降临 · ${pick.region.toUpperCase()}`, '循金色光柱飞抵回收：+260 合金 +3 晶核 +满超载！', 3.4)
-    sayRadio(`苍穹号舰桥：「高空补给舱已空投至 ${pick.region.toUpperCase()} 空域！金色信标已升空，压制敌军抢回空投物资！」`, 'vo_event_start', 8.5)
+    showBanner('空投补给', `补给已送到${REGIONS.find(r => r.id === pick.region)?.zh || '标记处'}`, '飞向金色光柱，领取 260 合金和 3 晶核，充满超载', 3.4)
+    sayRadio(`苍穹号：「补给在${REGIONS.find(r => r.id === pick.region)?.zh || '标记处'}的金色光柱下，小心周围的敌机。」`, 'vo_event_start', 8.5)
   } else if (kind === 'surge') {
     for (let i = 0; i < 4; i++) {
       squad.push(spawnFoe({
@@ -3110,14 +3550,14 @@ function spawnWorldEvent() {
     }
     activeEvent = { ...pick, kind, squad, beacon: null, ttl: 75 }
     sfx.scan()
-    showBanner('CRYSTAL SURGE // 2× CORES', '流域晶脉高能涌动！', '75 秒内击坠敌机双倍晶核掉落与经验增幅！', 3.4)
-    sayRadio(`苍穹号舰桥：「监测到流域晶脉高能涌动！敌机能源核处于过载状态，75 秒内击坠均可获取双倍晶核与经验！」`, 'vo_event_start', 8.5)
+    showBanner('限时奖励', '击落敌机可获得双倍晶核', '最多持续 75 秒，部分敌人的经验奖励也会翻倍', 3.4)
+    sayRadio('苍穹号：「现在击落敌机有额外奖励。最多 75 秒，抓紧了！」', 'vo_event_start', 8.5)
   } else {
     const withCarrier = rnd() < 0.48
     if (withCarrier) {
       squad.push(spawnFoe({
         kind: 'carrier', region: pick.region, home: V(pick.x, pick.y + 12, pick.z),
-        hpBase: 26, scale: 1.75, orbitR: 22, bob: 4, eventTag: true, subBossName: '蜂群空天母舰',
+        hpBase: 26, scale: 1.75, orbitR: 22, bob: 4, eventTag: true, subBossName: '无人机母舰',
       }))
     }
     for (let i = 0; i < (withCarrier ? 2 : 3); i++) {
@@ -3129,7 +3569,7 @@ function spawnWorldEvent() {
       }))
     }
     activeEvent = { ...pick, kind, squad, beacon: null, ttl: 105 }
-    sayRadio(`苍穹号舰桥：「紧急拦截令！${withCarrier ? '检测到蜂群空天母舰率队突入！' : ''}${pick.name}，破空-01，立刻切过去把它们全截下来！」`, 'vo_event_start', 8.5)
+    sayRadio(`苍穹号：「${pick.name}，请马上前去拦截！${withCarrier ? '小心，敌人还带了无人机母舰。' : ''}」`, 'vo_event_start', 8.5)
   }
 }
 
@@ -3209,7 +3649,9 @@ function swing(u) {
         const at = hitTime(p, end, f.hull, slashCombo === 2 ? 1.55 : 1.05, false)
         const closeSnap = pos.distanceTo(f.o.position) < (slashCombo === 2 ? 9.5 : 7.4) + (f.hitBound || 3) * 0.45 && f.o.position.clone().sub(pos).normalize().dot(forward()) > 0.25
         if (at === Infinity && !closeSnap) continue
-        if (closeSnap || !blocked(p, end.clone().lerpVectors(p, end, at))) {
+        // Close-range aim assistance cannot reach through a wall or a ring rim.
+        const impact = at === Infinity ? f.o.position : end.clone().lerpVectors(p, end, at)
+        if (!blocked(p, impact) && (!closeSnap || !blocked(pos, f.o.position))) {
           slashHitSet.add(f)
           wound(f, slashDmg, 'melee')
         }
@@ -3240,7 +3682,7 @@ function swing(u) {
         styleScore = min(260, styleScore + 28)
         if (overdriveTime <= 0) overdriveCharge = min(100, overdriveCharge + 14 * stats.overdriveGainMul)
         vfx.triggerLight(pPos, 0x52ffff, 1.8)
-        shockwave(pPos, '#52ffff', 92, 0.34); callout(pPos, 'PERFECT PARRY! +24 EN', '#62ffff')
+        shockwave(pPos, '#52ffff', 92, 0.34); callout(pPos, '成功弹开攻击 · 能量 +24', '#62ffff')
         sfx.parry()
         reportContract('dodge_parry', 1)
         checkAchievements()
@@ -3290,7 +3732,7 @@ function projectiles() {
             if (overdriveTime <= 0) overdriveCharge = min(100, overdriveCharge + 4.5 * stats.overdriveGainMul)
             chroma.value = max(chroma.value, 0.28)
             burst(pos, '#52ffff', 5, 'spark')
-            callout(pos.clone().add(V(0, 1.8, 0)), `✦ GRAZE +${grazeGain} EN`, '#52ffff', 14)
+            callout(pos.clone().add(V(0, 1.8, 0)), `擦身躲过 · 能量 +${grazeGain}`, '#52ffff', 14)
           }
         }
       } else {
@@ -3416,7 +3858,7 @@ function step() {
     if (recallTimer <= 0) {
       snapToSpawn(sandbox.motherportPos.x, sandbox.motherportPos.y + 10, sandbox.motherportPos.z + 45, 0, -0.10)
       hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn; mag = stats.magSize; reserve = stats.reserveMax
-      shockwave(pos, '#42f4ff', 130, 0.5); toast('紧急归港完成 · 机体已修复', 2.2)
+      shockwave(pos, '#42f4ff', 130, 0.5); toast('已返回母舰，机甲修好了', 2.2)
     }
     draw(null); return
   }
@@ -3518,7 +3960,7 @@ function step() {
       shockwave(br.pos, '#3ef8ff', 135, 0.45)
       sfx.sonicBoom()
       chroma.value = max(chroma.value, 0.50)
-      callout(br.pos.clone().add(V(0, 3.2, 0)), '◎ 加速环突破 · +140 KM/H · +45 EN', '#3ef8ff', 19)
+      callout(br.pos.clone().add(V(0, 3.2, 0)), '穿过加速环 · 时速 +140 公里 · 能量 +45', '#3ef8ff', 19)
     }
   }
   if (boost && stats.empCapacitor) empCharge = min(1, empCharge + dt * 0.55)
@@ -3633,9 +4075,10 @@ function step() {
   fire -= dt; hit -= dt; flash -= dt; impactDelay -= dt; shotKick -= dt
   scanCool = max(0, scanCool - dt); scanMarkTime = max(0, scanMarkTime - dt); radioTimer = max(0, radioTimer - dt)
   // Pump multi-character sequential Story Comms queue cleanly!
-  if (radioTimer <= 0 && storyCommQueue.length > 0) {
+  if (!activeTrial && !activeArena && launchEl.hidden && !victoryOpen && !hangar.isOpen() && radioTimer <= 0 && storyCommQueue.length > 0) {
     const nextMsg = storyCommQueue.shift()
     sayRadio(nextMsg.text, false, nextMsg.dur || 7.0)
+    if (nextMsg.knock) sfx.hatchSignal()
   }
   // Tick Division 2 / Destiny 2 Buildcraft Runtime Timers & Orbiting Resonance Orbs!
   if (strikerDecayT > 0) { strikerDecayT -= dt; if (strikerDecayT <= 0) { strikerStacks = max(0, strikerStacks - 2); if (strikerStacks > 0) strikerDecayT = 0.7 } }
@@ -3661,19 +4104,19 @@ function step() {
     tt.ring.rotation.x = t * 2.2
     tt.o.position.y = tt.y + sin(t * 2.0 + tt.x) * 0.9
   }
-  if (active && launchCineT <= 0 && !activeTrial && !activeArena) {
+  if (active && launchCineT <= 0 && !activeTrial && !activeArena && abs(pos.x) < 48 && pos.z > -280) {
     if (pos.z < 142 && pos.z > 20 && !firedComms.has('guide_arch1')) {
-      dispatchOnce('guide_arch1', '诺亚 // ISAC-9：「飞行姿态稳定！按住 Shift 启动高速推进。前方海面部署了三枚无武装训练靶机，试着用左键射击，或按 2 切换相位光刃近身试斩。」', null, 9.5, 'noah')
+      dispatchOnce('guide_arch1', '诺亚：「左键射击。想试试光刃，就按 2，靠近靶机按左键。」', null, 9.5, 'noah')
     }
     if (pos.z < 72 && pos.z > 18 && !firedComms.has('guide_target')) {
-      dispatchOnce('guide_target', '影隼-02：「长按 E 可多目标锁定发射追踪导弹，按 Q 极限闪避/热诱弹，按 Tab 扫描全图矿脉与遗迹，随时按 G 进入机库配装升级！」', null, 8.5)
+      dispatchOnce('guide_target', '影隼：「按住 E 锁定，松开发射。Q 闪避，Tab 扫描，G 开机库。」', null, 8.5)
     }
     if (pos.z < 22 && pos.z > -180 && !firedComms.has('guide_seagate') && state.relaysCleared.length === 0) {
-      showBanner('OP 01 · 静默频率', '进入断谷天幕封锁区', '清除谷口 2 架轻型侦察机，随后推进至断谷山脊中继塔', 3.4)
-      dispatchOnce('guide_seagate', '诺亚 // ISAC-9：「已穿越断谷海门，正式进入天幕封锁区！侦测到前方谷口有两架轻型猎手侦察机，稳扎稳打先解决它们。」', null, 9.0, 'noah')
+      showBanner('第 1 章 · 求救信号', '进入断谷水坝', '先击落谷口的两架无人机，再飞向山脊上的中继塔', 3.4)
+      dispatchOnce('guide_seagate', '诺亚：「谷口有两架无人机。先把它们打下来，再去找中继塔。」', null, 9.0, 'noah')
     }
     if (pos.z < -125 && !firedComms.has('guide_relay') && !state.relaysCleared.includes('relay_canyon')) {
-      dispatchOnce('guide_relay', '林岚舰长：「前方山脊就是第一座天幕中继塔！打掉半血锁盾后，击碎环绕的两枚金色护盾节点，或贴近 28 米按 F 骇入即可直接过载引爆！」', null, 9.5, 'linlan')
+      dispatchOnce('guide_relay', '林岚舰长：「前面是第一座中继塔。打到一半时，瞄准塔边的金色节点。」', null, 9.5, 'linlan')
     }
   }
   if (scanAnim > 0) {
@@ -3689,26 +4132,27 @@ function step() {
   // Region Discovery, Chapter Sub-Boss Check & Sector Radio Dispatch
   currentRegion = detectRegion(pos)
   if (!state.discovered.includes(currentRegion.id)) {
-    state.discovered.push(currentRegion.id); saveProgress(state)
-    addXP(45)
-    toast(`发现新战区 · ${currentRegion.zh}  (+45 XP)`, 2.8)
+    state.discovered.push(currentRegion.id)
+    addXP(45); saveProgress(state)
+    if (!activeTrial) toast(`发现${currentRegion.zh} · 经验 +45`, 2.8)
     sfx.pickup()
     checkAchievements()
   }
-  if (active && currentRegion.id !== lastRegionId) {
+  if (active && !activeTrial && currentRegion.id !== lastRegionId) {
     lastRegionId = currentRegion.id
     // If player already cleared this sector's relay earlier, ensure its Chapter Sub-Boss spawns on entry!
     const pendingSub = SUB_BOSS_SITES.find(sb => sb.region === currentRegion.id && state.relaysCleared.includes(sb.needRelay) && !(state.subBossesCleared || []).includes(sb.id))
     if (pendingSub) spawnSubBoss(pendingSub)
-    const rem = relays.filter(r => !r.cleared).length
-    if (currentRegion.id === 'shipyard') dispatchOnce('sec_shipyard', '苍穹号舰桥：「已切入东峡湾沉没船坞。干船坞上空有神盾重装机，切近身破盾，拔除东岸中继塔。」', 'vo_shipyard', 9.5)
-    else if (currentRegion.id === 'quarry') dispatchOnce('sec_quarry', '苍穹号舰桥：「西侧晶簇矿坑高能读数爆表，拔除裂谷中继塔，别漏了西北岩拱秘库里的晶核！」', 'vo_quarry', 9.5)
-    else if (currentRegion.id === 'skyline') dispatchOnce('sec_skyline', '苍穹号舰桥：「你拉升至凌风古脊高山天桥了！风力涡轮间有游隼狙击机伏击，夺下天桥中继塔！」', 'vo_skyline', 9.5)
-    else if (currentRegion.id === 'reef') dispatchOnce('sec_reef', '苍穹号舰桥：「已进入东南绯红峡礁。三座天然海蚀拱门与搁浅驱逐舰之间藏着黑匣子，还能挑战穿拱极速赛！」', null, 8.5)
-    else if (currentRegion.id === 'highland') dispatchOnce('sec_highland', '苍穹号舰桥：「西南幽谷瀑布群就在眼前，高地悬湖滋养着两道飞瀑，注意遗迹上空的狙击哨戒。」', null, 8.5)
+    const rem = innerRemaining()
+    if (currentRegion.id === 'windfarm' && !state.trialBests?.trial_windfarm) dispatchOnce('sec_windfarm', currentRegion.radio, null, 7)
+    else if (currentRegion.id === 'shipyard') dispatchOnce('sec_shipyard', '苍穹号：「先打掉给巡洋舰修理的支援机，再关掉旧船坞的中继塔。」', 'vo_shipyard', 9.5)
+    else if (currentRegion.id === 'quarry') dispatchOnce('sec_quarry', '苍穹号：「水晶矿坑到了。先关中继塔，西北边的石拱门下有晶核。」', 'vo_quarry', 9.5)
+    else if (currentRegion.id === 'skyline') dispatchOnce('sec_skyline', '苍穹号：「到风车山了。中继塔就在桥边，小心风车之间的狙击机。」', 'vo_skyline', 9.5)
+    else if (currentRegion.id === 'reef') dispatchOnce('sec_reef', '苍穹号：「红礁湾的赛道穿过石拱门。拱门和沉船之间有黑匣子。」', null, 8.5)
+    else if (currentRegion.id === 'highland') dispatchOnce('sec_highland', '苍穹号：「顺着两道瀑布就能飞到山顶的湖。小心遗迹上方的近战机。」', null, 8.5)
     else if (currentRegion.id === 'citadel') {
-      if (rem > 0) dispatchOnce('sec_citadel_locked', `苍穹号舰桥：「破空-01，脱离巨坝射界！还有 ${rem} 座中继塔在给护盾供能，先去拔塔！」`, 'vo_citadel_locked', 9)
-      else dispatchOnce('sec_citadel_open', '苍穹号舰桥：「大坝护盾已归零，防空炮台与轨道守卫者已锁定你，全火出击！」', 'vo_citadel_open', 7)
+      if (rem > 0) dispatchOnce('sec_citadel_locked', `苍穹号：「快离开大坝！还有 ${rem} 座中继塔在给护盾供电。」`, 'vo_citadel_locked', 9)
+      else dispatchOnce('sec_citadel_open', '苍穹号：「大坝的护盾已关闭。炮台和大坝守卫都瞄准你了，小心！」', 'vo_citadel_open', 7)
     }
   }
   nearHub = pos.distanceTo(sandbox.motherportPos) < 62
@@ -3727,15 +4171,14 @@ function step() {
       if (u.cool <= 0) {
         u.cool = 1.4
         vel.y = max(vel.y, u.boostY)
-        shockwave(pos, '#52f8ff', 105, 0.42); callout(pos, '热风柱上升气流！', '#62ffff')
+        shockwave(pos, '#52f8ff', 105, 0.42); callout(pos, '上升气流', '#62ffff')
         sfx.updraft()
       }
     }
   }
 
   // Custom GLSL Hexagonal Citadel Shield Dome (powered by the 4 Act I Inner Basin Relays!)
-  const innerRelays = relays.filter(r => r.act !== 2)
-  const relaysLeft = innerRelays.filter(r => !r.cleared).length
+  const relaysLeft = innerRemaining()
   sandbox.citadelDome.visible = relaysLeft > 0
   if (sandbox.citadelDome.visible) {
     sandbox.citadelDome.material.uniforms.uPower.value = 0.45 + 0.55 * (relaysLeft / max(1, innerRelays.length))
@@ -3760,8 +4203,8 @@ function step() {
       sfx.fanfare()
       shockwave(rv.o.position, '#ffd24a', 175, 0.55)
       vfx.triggerLight(rv.o.position, 0xffd24a, 3.0)
-      awardLoot(rv.o.position, rv.rewardAlloy, rv.rewardCores, `秘境遗迹解封 · ${rv.zh}`, rv.xp, rv.region)
-      showBanner(`RELIC UNLOCKED (${state.relicsFound.length}/${RELIC_VAULTS.length})`, rv.zh, `${rv.label} · +${rv.rewardAlloy} 合金 +${rv.rewardCores} 晶核`, 4.0)
+      awardLoot(rv.o.position, rv.rewardAlloy, rv.rewardCores, `发现遗迹 · ${rv.zh}`, rv.xp, rv.region)
+      showBanner(`已发现遗迹 ${state.relicsFound.length}/${RELIC_VAULTS.length}`, rv.zh, `${rv.label} · +${rv.rewardAlloy} 合金 +${rv.rewardCores} 晶核`, 4.0)
       reportContract('loot_node', 1)
       checkAchievements()
     }
@@ -3790,51 +4233,16 @@ function step() {
       } else if (ld.kind === 'core') {
         state.cores += ld.val
         sfx.pickup()
-        callout(pos.clone().add(V(0, 2.8, 0)), `+${ld.val} ✦ 晶核`, '#52ffff', 17)
+        callout(pos.clone().add(V(0, 2.8, 0)), `晶核 +${ld.val}`, '#52ffff', 17)
       } else if (ld.kind === 'heal') {
         hp = min(stats.maxHp, hp + ld.val)
         shield = min(stats.maxShield, shield + Math.round(ld.val * 0.45))
-        callout(pos.clone().add(V(0, 2.4, 0)), `+${ld.val} 纳米修复`, '#52ff9a', 14)
+        callout(pos.clone().add(V(0, 2.4, 0)), `耐久 +${ld.val}`, '#52ff9a', 14)
       }
       saveProgress(state)
       scene.remove(ld.o); lootDrops.splice(i, 1)
     } else if (ld.life <= 0) {
       scene.remove(ld.o); lootDrops.splice(i, 1)
-    }
-  }
-
-  // Active Aerial Speed Ring Time-Trial lifecycle
-  if (activeTrial) {
-    activeTrial.elapsed += dt
-    const curRing = activeTrial.rings[activeTrial.nextIdx]
-    for (let i = 0; i < activeTrial.rings.length; i++) {
-      const rm = activeTrial.rings[i].mesh
-      rm.visible = !activeTrial.rings[i].passed
-      if (rm.visible) rm.rotation.z = t * (i === activeTrial.nextIdx ? 2.4 : 0.8)
-    }
-    if (curRing && new T.Line3(last, pos).closestPointToPoint(curRing.pos, true, V()).distanceTo(curRing.pos) < 11.5) {
-      curRing.passed = true
-      en = stats.maxEn
-      if (overdriveTime <= 0) overdriveCharge = min(100, overdriveCharge + 14)
-      sfx.trialRing(activeTrial.nextIdx)
-      shockwave(curRing.pos, '#52ffff', 110, 0.36)
-      vfx.triggerLight(curRing.pos, 0x52ffff, 1.5)
-      activeTrial.nextIdx++
-      if (activeTrial.nextIdx < activeTrial.rings.length) {
-        activeTrial.rings[activeTrial.nextIdx].mesh.material = trialMatNext
-      } else {
-        const el = activeTrial.elapsed, c = activeTrial.course
-        const prevBest = state.trialBests?.[c.id]
-        const isGold = el <= c.parTime
-        if (!state.trialBests) state.trialBests = {}
-        if (!prevBest || el < prevBest) state.trialBests[c.id] = +el.toFixed(2)
-        clearTrialMeshes()
-        sfx.fanfare()
-        awardLoot(pos.clone().addScaledVector(dir, 10), isGold ? c.rewardAlloy : Math.round(c.rewardAlloy * 0.5), isGold ? c.rewardCores : 1, isGold ? `金牌达成 ${el.toFixed(1)}s ★` : `完赛 ${el.toFixed(1)}s`, isGold ? 180 : 90)
-        showBanner(isGold ? 'GOLD MEDAL ★' : 'TRIAL COMPLETE', `${c.name} · ${el.toFixed(2)}s`, isGold ? `刷新金牌纪录 (< ${c.parTime}s)！获得丰厚晶核奖励` : `金牌线 ${c.parTime}s · 升级推进核心再战！`, 3.6)
-        activeTrial = null
-        checkAchievements()
-      }
     }
   }
 
@@ -3851,6 +4259,7 @@ function step() {
       const aliveA = activeArena.squad.filter(f => f.o.visible)
       if (aliveA.length === 0) {
         const wCleared = activeArena.wave
+        clearArenaWave()
         if (activeArena.isGauntlet) {
           hp = stats.maxHp; shield = stats.maxShield; en = stats.maxEn; reserve = stats.reserveMax
           if (wCleared >= 3) {
@@ -3859,13 +4268,13 @@ function step() {
             saveProgress(state)
             activeArena = null
             sfx.fanfare()
-            awardLoot(pos.clone().addScaledVector(dir, 12), GAUNTLET_DEF.rewardAlloy, GAUNTLET_DEF.rewardCores, '苍穹试炼全破！', GAUNTLET_DEF.xp)
-            showBanner('GAUNTLET CHAMPION ★', '苍穹试炼 3 连战完美通关！', `豪取 +${GAUNTLET_DEF.rewardAlloy} 合金 · +${GAUNTLET_DEF.rewardCores} 晶核 · 冠军徽章已解锁`, 4.2)
+            awardLoot(pos.clone().addScaledVector(dir, 12), GAUNTLET_DEF.rewardAlloy, GAUNTLET_DEF.rewardCores, '完成首领连战', GAUNTLET_DEF.xp)
+            showBanner('首领连战', '三轮挑战全部完成', `获得 ${GAUNTLET_DEF.rewardAlloy} 合金和 ${GAUNTLET_DEF.rewardCores} 晶核`, 4.2)
             checkAchievements()
           } else {
             sfx.fanfare()
-            awardLoot(pos.clone().addScaledVector(dir, 12), 200 * wCleared, 2, `试炼第 ${wCleared} 轮通关！`, 180)
-            showBanner(`GAUNTLET ROUND ${wCleared} CLEAR`, `第 ${wCleared}/3 轮首领击破 · 状态全满！`, `第 ${wCleared + 1} 轮终极编队将在 4 秒后切入！`, 3.4)
+            awardLoot(pos.clone().addScaledVector(dir, 12), 200 * wCleared, 2, `通过第 ${wCleared} 轮`, 180)
+            showBanner('首领连战', `第 ${wCleared} 轮结束，机甲已修复`, `4 秒后开始第 ${wCleared + 1} 轮`, 3.4)
             activeArena.intermission = 4.0
           }
         } else {
@@ -3877,8 +4286,8 @@ function step() {
           hp = min(stats.maxHp, hp + Math.round(stats.maxHp * 0.4))
           en = stats.maxEn; reserve = stats.reserveMax
           sfx.fanfare()
-          awardLoot(pos.clone().addScaledVector(dir, 12), wAlloy, wCores, `WAVE ${wCleared} 肃清！`, wXp)
-          showBanner(`WAVE ${wCleared} CLEARED`, `第 ${wCleared} 波全歼 · 机体补给 +40%`, `第 ${wCleared + 1} 波将在 4.5 秒后抵达（最高纪录 WAVE ${state.arenaBestWave}）`, 3.4)
+          awardLoot(pos.clone().addScaledVector(dir, 12), wAlloy, wCores, `守住第 ${wCleared} 波`, wXp)
+          showBanner('无尽守卫战', `守住第 ${wCleared} 波，恢复 40% 耐久`, `4.5 秒后迎战第 ${wCleared + 1} 波。最高纪录为 ${state.arenaBestWave} 波`, 3.4)
           activeArena.intermission = 4.5
           checkAchievements()
         }
@@ -3895,9 +4304,9 @@ function step() {
       if (!state.bountiesCleared.includes(def.id)) state.bountiesCleared.push(def.id)
       if (state.waypoint?.id === def.id) state.waypoint = null
       sfx.fanfare()
-      awardLoot(pos.clone().addScaledVector(dir, 12), def.rewardAlloy, def.rewardCores, '通缉悬赏达成！', def.xp)
-      showBanner('BOUNTY CLEARED', def.name, `悬赏赏金已汇入机库 · +${def.xp} XP`, 3.5)
-      sayRadio('苍穹号舰桥：「通缉目标全数歼灭！王牌赏金已划入你的账户，随时在机库接取下一份悬赏。」', 'vo_event_clear', 8)
+      awardLoot(pos.clone().addScaledVector(dir, 12), def.rewardAlloy, def.rewardCores, '悬赏完成', def.xp)
+      showBanner('悬赏完成', def.name, `赏金已到账，获得 ${def.xp} 经验`, 3.5)
+      sayRadio('苍穹号：「赏金到账了。要接下一单，去机库看看吧。」', 'vo_event_clear', 8)
       activeBounty = null
       checkAchievements()
     }
@@ -3916,8 +4325,8 @@ function step() {
         overdriveCharge = 100; hp = stats.maxHp; shield = stats.maxShield; shieldWasZero = false; en = stats.maxEn
         sfx.fanfare()
         shockwave(pos, '#ffdf48', 150, 0.5)
-        awardLoot(pos.clone().addScaledVector(dir, 10), 260, 3, '空投补给舱回收！', 200)
-        showBanner('SUPPLY DROP CLAIMED', '轨道空投物资已回收！', '+260 合金 · +3 晶核 · 全状态恢复 · 破空超载满充！', 3.4)
+        awardLoot(pos.clone().addScaledVector(dir, 10), 260, 3, '拿到空投补给', 200)
+        showBanner('补给已领取', '机甲已修复，超载已充满', '获得 260 合金和 3 晶核', 3.4)
         reportContract('loot_node', 1)
         activeEvent = null
       }
@@ -3925,8 +4334,8 @@ function step() {
     if (activeEvent) {
       const alive = activeEvent.squad.filter(f => f.o.visible)
       if (activeEvent.kind !== 'supply' && alive.length === 0) {
-        awardLoot(pos.clone().addScaledVector(dir, 12), activeEvent.kind === 'convoy' ? 340 : activeEvent.kind === 'surge' ? 180 : 140, activeEvent.kind === 'convoy' ? 4 : 2, activeEvent.kind === 'convoy' ? '晶核护航舰队全歼！' : activeEvent.kind === 'surge' ? '晶脉涌动肃清！' : '拦截编队肃清！', activeEvent.kind === 'convoy' ? 240 : 120)
-        sayRadio('苍穹号舰桥：「目标编队全歼，空域恢复肃清。战利品配额已划入你的机库名下，继续执行原定任务。」', 'vo_event_clear', 8)
+        awardLoot(pos.clone().addScaledVector(dir, 12), activeEvent.kind === 'convoy' ? 340 : activeEvent.kind === 'surge' ? 180 : 140, activeEvent.kind === 'convoy' ? 4 : 2, activeEvent.kind === 'convoy' ? '已拦下晶核运输队' : activeEvent.kind === 'surge' ? '限时挑战完成' : '已拦下敌机', activeEvent.kind === 'convoy' ? 240 : 120)
+        sayRadio('苍穹号：「附近安全了。奖励已经发放，继续原来的任务吧。」', 'vo_event_clear', 8)
         activeEvent = null
       } else if (activeEvent.ttl <= 0) {
         if (activeEvent.beacon) activeEvent.beacon.dispose()
@@ -3972,14 +4381,14 @@ function step() {
       spawnSlashWave(pos.clone().addScaledVector(waveDir, 2.5), waveDir, overdriveTime > 0 || slashCombo === 2)
     }
     if (slashCombo === 2) {
-      shockwave(pos, '#52ffff', 100, 0.38); callout(pos.clone().addScaledVector(dir, 6), '回旋月牙剑气 ×3', '#62ffff')
+      shockwave(pos, '#52ffff', 100, 0.38); callout(pos.clone().addScaledVector(dir, 6), '光刃三连击', '#62ffff')
       if (stats.vortexCore) triggerSingularityVortex(pos.clone().addScaledVector(waveDir, 16), stats.bladeDmg * 0.35)
     }
     // Aero Capacitor Module EMP Discharge!
     if (stats.empCapacitor && empCharge >= 0.8) {
       empCharge = 0
       shockwave(pos, '#52ffff', 160, 0.45); vfx.triggerLight(pos, 0x52ffff, 2.4); sfx.shieldBreak()
-      callout(pos.clone().addScaledVector(dir, 7), 'EMP 震荡脉冲！', '#62ffff')
+      callout(pos.clone().addScaledVector(dir, 7), '释放电磁脉冲', '#62ffff')
       for (const f of foes) if (f.o.visible && f.dying <= 0 && f.o.position.distanceTo(pos) < 26) wound(f, stats.bladeDmg * 1.4, 'melee')
     }
     if (meleeTgt && meleeTgt.o.position.distanceTo(pos) < stats.lungeRange && meleeTgt.o.position.distanceTo(pos) > 4.2) {
@@ -4001,6 +4410,7 @@ function step() {
   rig.updateMatrixWorld(true)
   sample(body)
   contact(moveSuit(world, body, pos, vel, dt))
+  if (activeTrial && active && hp > 0) updateTrial(last, dir)
   rig.updateMatrixWorld(true)
   vfx.updateContrails(hero, !nearCamera && (boost || roll > 0 || overdriveTime > 0), overdriveTime > 0)
 
@@ -4079,7 +4489,7 @@ function step() {
     sfx.updraft()
     crossed.add(i); if (!state.ringsCleared.includes(i)) { state.ringsCleared.push(i); saveProgress(state) }
     en = stats.maxEn; hp = min(stats.maxHp, hp + 260); burst(cp, '#62ffff', 28)
-    shockwave(cp, '#52f8ff', 120, 0.48); awardLoot(cp, 40, 0, '断环突破', 35)
+    shockwave(cp, '#52f8ff', 120, 0.48); awardLoot(cp, 40, 0, '穿过圆环', 35)
   })
 
   // Supply Caches & Lore Progression
@@ -4092,12 +4502,12 @@ function step() {
       burst(o.position, '#30deff', 22); shockwave(o.position, '#4ff4ff', 78, 0.36)
       vfx.triggerLight(o.position, 0x30deff, 1.5)
       sfx.pickup()
-      awardLoot(o.position, 52, i % 4 === 0 ? 1 : 0, `黑匣子回收 (${pods}/${pickups.length})`, 45)
+      awardLoot(o.position, 52, i % 4 === 0 ? 1 : 0, `已找到黑匣子 ${pods}/${pickups.length}`, 45)
       reportContract('loot_node', 1)
       checkAchievements()
-      if (pods === 1) dispatchOnce('lore_1', '苍穹号舰桥：「黑匣子解码了一半——五十年前大坝不是被攻陷的，是旧防卫系统擅自封死了整个流域。继续收集残骸数据。」', 'vo_lore_1', 10.5)
-      else if (pods === 4) dispatchOnce('lore_4', '苍穹号舰桥：「第四份黑匣子传回来了……旧枢纽当年用轨道炮锁死空域，是为了困住矿坑底下的晶脉异常。」', 'vo_lore_4', 10.5)
-      else if (pods === 8) dispatchOnce('lore_8', '苍穹号舰桥：「加密日志拼齐大半！轨道守卫者陷进了焦土封锁的死循环，拆了它流域才能重见天日！」', 'vo_lore_8', 12)
+      if (pods === 1) dispatchOnce('lore_1', '苍穹号：「黑匣子里有记录。五十年前，大坝的防御系统封锁了整片水域。」', 'vo_lore_1', 10.5)
+      else if (pods === 4) dispatchOnce('lore_4', '苍穹号：「第四个黑匣子提到了封锁的原因。矿坑深处的水晶出了问题。」', 'vo_lore_4', 10.5)
+      else if (pods === 8) dispatchOnce('lore_8', '苍穹号：「大坝守卫一直在重复执行旧命令。打掉它，这里才能恢复通航。」', 'vo_lore_8', 12)
     }
   }
 
@@ -4107,7 +4517,7 @@ function step() {
   // Active Interactive Electromagnetic Relay Hack Tether!
   if (hackingRelay) {
     if (hackingRelay.cleared || pos.distanceTo(hackingRelay.o.position) > 40) {
-      if (!hackingRelay.cleared) toast('电磁连接中断：距离中继塔过远 (> 40m)', 2.0)
+      if (!hackingRelay.cleared) toast('离塔超过 40 米，连接已断开', 2.0)
       hackingRelay = null; hackBeam.hide()
     } else {
       hackingRelay.hackProg = min(1, hackingRelay.hackProg + dt / 2.6)
@@ -4124,15 +4534,10 @@ function step() {
   rwrLocking = 0
   for (const [i, f] of foes.entries()) {
     if (!f.o.visible) {
-      if (f.respawn > 0) {
-        f.respawn -= dt
-        if (f.respawn <= 0 && pos.distanceTo(f.home) > 160) {
-          f.o.visible = true; f.hp = f.maxHp; f.shield = (f.kind === 'heavy' || f.kind === 'titan' || f.kind === 'carrier' || f.kind === 'gunship' || f.kind === 'vanguard' || f.kind === 'valkyrie_ace' || f.kind === 'cruiser' || f.kind === 'dreadnought') ? 1 : 0
-          f.staggerT = 0; f.aiPos.copy(f.home)
-          if (f.shieldMesh) f.shieldMesh.visible = true
-          if (f.kind === 'boss') { f.bossPhase = 1; f.bossEscorts = false }
-          f.o.position.copy(f.home)
-        }
+      if (f.respawn >= 0) {
+        // Wait at zero until the player leaves. Negative timers are one-shot foes.
+        f.respawn = max(0, f.respawn - dt)
+        if (f.respawn === 0 && pos.distanceTo(f.home) > 160) respawnFoe(f)
       }
       continue
     }
@@ -4229,6 +4634,7 @@ function step() {
       const prevStag = f.staggerT
       f.staggerT = max(0, f.staggerT - dt)
       f.charge.visible = false
+      if (f.kind === 'vanguard') { f.vgMode = ''; f.swingT = 0; if (f.o.userData.rig) animateVanguard(f, t, dt) }
       if (f.beam) f.beam.hide()
       const isCol = f.kind === 'boss' || f.kind === 'dreadnought' || f.kind === 'cruiser' || f.kind === 'titan' || f.kind === 'carrier'
       if (f.kind !== 'turret') {
@@ -4305,7 +4711,7 @@ function step() {
             styleScore = min(260, styleScore + 48)
             sfx.parry(); sfx.staggerBreak()
             shockwave(pos, '#52ffff', 135, 0.48)
-            callout(f.o.position.clone().add(V(0, 3, 0)), '剑锋弹反 // DUEL PARRY! 1.5× CRIT!', '#ffcf33', 22)
+            callout(f.o.position.clone().add(V(0, 3, 0)), '反击成功，敌人已失衡', '#ffcf33', 22)
             wound(f, stats.bladeDmg * 1.35, 'melee')
             if (stats.counterBlade) { wingCool = max(0, wingCool - 4); shield = min(stats.maxShield, shield + 180) }
             if (stats.vortexCore) triggerSingularityVortex(f.o.position, stats.bladeDmg * 0.35)
@@ -4314,7 +4720,7 @@ function step() {
           } else if (hit <= 0) {
             f.dashLungeT = 0
             applyPlayerDamage(195, f.o.position)
-            callout(pos.clone().add(V(0, 2.5, 0)), '影刃突斩命中！', '#ff2850', 18)
+            callout(pos.clone().add(V(0, 2.5, 0)), '被近战机击中', '#ff2850', 18)
           }
         }
       } else {
@@ -4324,6 +4730,67 @@ function step() {
         f.aiPos.lerp(desired, 1 - Math.exp(-2.4 * dt))
         f.o.position.copy(f.aiPos).add(f.offset)
         f.o.lookAt(pos); f.o.rotateZ(f.flankSign * 0.38)
+      }
+    } else if (active && !nearHub && f.kind === 'vanguard' && distHomeToPlayer < 200) {
+      // Crimson Vanguard duelist: circle-strafes, boost-hops sideways, then telegraphs
+      // and lunges with a beam blade. A blade swing or a dodge parries the strike.
+      f.vgT = f.vgT || 0; f.vgMode = f.vgMode || ''
+      if (f.vgMode === 'lunge') {
+        f.vgT -= dt
+        f.aiPos.addScaledVector(f.dashDir, dt * 66)
+        f.o.position.copy(f.aiPos).add(f.offset)
+        f.o.lookAt(f.o.position.clone().add(f.dashDir))
+        if ((f.vgTrail = (f.vgTrail || 0) - dt) <= 0) { f.vgTrail = 0.05; burst(f.o.position, '#ff3a54', 2, 'spark') }
+        const dP = f.o.position.distanceTo(pos)
+        if (dP < 16 + (f.hitBound || 5) * 0.2) {
+          f.vgMode = 'recover'; f.vgT = 1.3; f.swingT = 0.36; f.vgMeleeCool = 5.5
+          shockwave(f.o.position, '#ff3a54', 120, 0.42); burst(f.o.position, '#ff7a92', 8, 'spark'); sfx.bladeSlash(2)
+          if (slash > 0 || roll > 0) {
+            f.vgT = 2.6; f.staggerT = max(f.staggerT, 3.4)
+            const away = f.o.position.clone().sub(pos).normalize()
+            f.offset.addScaledVector(away, 30)
+            en = min(stats.maxEn, en + 38); shield = min(stats.maxShield, shield + 220)
+            hitstop = max(hitstop, 0.07); shake = max(shake, 0.7)
+            styleScore = min(260, styleScore + 55)
+            sfx.parry(); sfx.staggerBreak()
+            shockwave(pos, '#52ffff', 135, 0.48)
+            callout(f.o.position.clone().add(V(0, 4, 0)), '格挡成功，重甲机失衡', '#ffcf33', 22)
+            wound(f, stats.bladeDmg * 1.5, 'melee')
+            state.totalParries = (state.totalParries || 0) + 1
+            reportContract('dodge_parry', 1); checkAchievements()
+          } else if (hit <= 0) {
+            applyPlayerDamage(260, f.o.position)
+            callout(pos.clone().add(V(0, 2.5, 0)), '被重甲机斩中', '#ff2850', 18)
+          }
+        } else if (f.vgT <= 0) { f.vgMode = 'recover'; f.vgT = 1.2; f.vgMeleeCool = 4 }
+      } else if (f.vgMode === 'warn') {
+        f.vgT -= dt
+        f.aiPos.addScaledVector(pos.clone().sub(f.aiPos).normalize(), -dt * 5)
+        f.o.position.copy(f.aiPos).add(f.offset)
+        f.o.lookAt(pos)
+        if (f.vgT <= 0) {
+          f.dashDir.copy(pos).sub(f.o.position).normalize()
+          f.vgMode = 'lunge'; f.vgT = 0.75
+          sfx.bladeSlash(2); shockwave(f.o.position, '#ff3a54', 90, 0.34)
+        }
+      } else {
+        if (f.vgMode === 'recover' && (f.vgT -= dt) <= 0) f.vgMode = ''
+        const rad = f.vgMode === 'recover' ? 62 : 46
+        const ang = t * 0.5 * f.flankSign + f.phase
+        const dx = pos.x + cos(ang) * rad, dz = pos.z + sin(ang) * rad
+        const desired = V(dx, max(14, terrainHeight(dx, dz) + clearR + 6, pos.y + 6 + sin(t * 1.1 + f.phase) * 4), dz)
+        f.aiPos.lerp(desired, 1 - Math.exp(-(f.vgMode === 'recover' ? 1.0 : 1.7) * dt))
+        if ((f.vgHop = (f.vgHop ?? 2.4) - dt) <= 0) {
+          f.vgHop = 2.6 + rnd() * 2.4
+          const toP = pos.clone().sub(f.o.position).setY(0).normalize()
+          const sideV = V(-toP.z, 0, toP.x).multiplyScalar(f.flankSign * 22)
+          f.offset.add(sideV).add(V(0, 3 + rnd() * 4, 0))
+          if (rnd() < 0.4) f.flankSign = -f.flankSign
+          shockwave(f.o.position, '#ff7a4a', 70, 0.28); burst(f.o.position, '#ff9b35', 5, 'spark')
+        }
+        f.o.position.copy(f.aiPos).add(f.offset)
+        f.o.lookAt(pos); f.o.rotateZ(f.flankSign * 0.14)
+        f.o.rotateX(f.vgMode === 'recover' ? -0.05 : 0.10)
       }
     } else if (active && !nearHub && f.kind === 'bomber' && distHomeToPlayer < 190) {
       // Thunder Minelayer High-Altitude Orbital Bombing Run!
@@ -4404,6 +4871,7 @@ function step() {
     if (f.shieldMesh && f.shieldMesh.visible) { f.shieldMesh.rotation.x = t * 1.8; f.shieldMesh.rotation.y = t * 1.1 }
     const pulse = 1 + 0.18 * sin(t * 36 + i * 2.1)
     for (const fl of f.thrusters) fl.scale.set(1, pulse, 1)
+    if (f.kind === 'vanguard' && f.o.userData.rig) animateVanguard(f, t, dt)
     if (f.hp < f.maxHp && (f.smokeCool -= dt) <= 0) {
       f.smokeCool = 0.14; burst(f.o.position, '#252a3c', 1, 'smoke')
       if (rnd() < 0.45) burst(f.o.position, '#ff9b35', 1, 'spark')
@@ -4440,7 +4908,7 @@ function step() {
         })
         shockwave(bayPos, '#ff3a66', 65, 0.32)
         vfx.spawnImpactFlare(bayPos, 0xff3a66, 1.4)
-        callout(bayPos, '母舰释放蜂群无人机！', '#ff6884', 15)
+        callout(bayPos, '敌方母舰放出了无人机', '#ff6884', 15)
       }
       if (canFire && (f.cool -= dt) < 0) {
         const aimDir = predictAim(f.o.position, 42, 0.58)
@@ -4614,9 +5082,9 @@ function step() {
       if (canFire && (f.mineCool -= dt / (stats.enemyRateMul || 1)) <= 0) {
         f.mineCool = 4.2
         const dropP = f.o.position.clone().add(V((rnd() - 0.5) * 6, -3.5, (rnd() - 0.5) * 6))
-        spawnPlasmaMine(dropP)
+        spawnPlasmaMine(dropP, f)
         vfx.spawnImpactFlare(dropP, 0xffa824, 1.2)
-        callout(dropP, '布设感应雷（可击爆）', '#ffbb59', 14)
+        callout(dropP, '前方有地雷，可以开枪引爆', '#ffbb59', 14)
       }
       if (canFire && (f.cool -= dt / (stats.enemyRateMul || 1)) < 0) {
         const aimDir = predictAim(f.o.position, 40, 0.55)
@@ -4648,7 +5116,7 @@ function step() {
           f.dashWarnT = 0.72
           f.cool = 3.2
           sfx.sniperWarn()
-          callout(f.o.position.clone().add(V(0, 3, 0)), '影刃突袭! [2]弹反 / [Q]闪避', '#ff4684', 17)
+          callout(f.o.position.clone().add(V(0, 3, 0)), '近战机冲过来了！[2] 换光刃反击，或 [Q] 闪避', '#ff4684', 17)
         } else if (canFire && d >= 78 && (f.cool -= dt / (stats.enemyRateMul || 1)) <= 0) {
           bullet(f.o.position, predictAim(f.o.position, 44, 0.58), true, { speed: 44, shooter: f })
           f.cool = 1.65
@@ -4818,6 +5286,15 @@ function step() {
 
     // --- CRIMSON VANGUARD RIVAL MECH (5-Way Spread + Explosive Mortar + Homing Missiles!) ---
     if (f.kind === 'vanguard') {
+      f.vgMeleeCool = (f.vgMeleeCool ?? 3.5) - dt
+      f.recoil = max(0, (f.recoil || 0) - dt * 5)
+      if (f.vgMode === 'warn' || f.vgMode === 'lunge') continue
+      if (canFire && f.vgMode === '' && f.vgMeleeCool <= 0 && f.missileLock <= 0 && d > 24 && d < 88) {
+        f.vgMode = 'warn'; f.vgT = 0.9; f.charge.visible = false
+        sfx.sniperWarn()
+        callout(f.o.position.clone().add(V(0, 5, 0)), '重甲机拔出光刃，准备突进！[2] 光刃反击或 [Q] 闪避', '#ff4684', 17)
+        continue
+      }
       if (f.missileLock > 0) {
         f.missileLock -= dt; rwrLocking++
         f.charge.visible = true
@@ -4831,11 +5308,15 @@ function step() {
           f.missileLock = 1.3
         } else if (canFire && (f.cool -= dt / (stats.enemyRateMul || 1)) < 0) {
           const aimDir = predictAim(f.o.position, 46, 0.66)
+          const muzzle = f.o.userData.rig?.muzzle ? f.o.userData.rig.muzzle.getWorldPosition(V()) : f.o.localToWorld(V(-1.74, -0.10, 5.35))
+          const mDir = pos.clone().sub(muzzle).normalize().lerp(aimDir, 0.6).normalize()
+          vfx.spawnMuzzleFlash(muzzle, mDir, 'vulcan'); vfx.spawnImpactFlare(muzzle, 0xffa832, 1.3)
+          f.recoil = 1
           if (rnd() < 0.45) {
-            bullet(f.o.position.clone().add(V(0, 1.0, 0)), aimDir, true, { speed: 46, shooter: f, explosive: true, blastR: 13, blastDmg: 138 })
+            bullet(muzzle, mDir, true, { speed: 46, shooter: f, explosive: true, blastR: 13, blastDmg: 138 })
           } else {
             for (const k of [-0.11, -0.055, 0, 0.055, 0.11]) {
-              bullet(f.o.position, aimDir.clone().applyAxisAngle(V(0, 1, 0), k).normalize(), true, { speed: 46, shooter: f })
+              bullet(muzzle, mDir.clone().applyAxisAngle(V(0, 1, 0), k).normalize(), true, { speed: 46, shooter: f })
             }
           }
           f.cool = 1.65
@@ -4995,15 +5476,15 @@ function step() {
   advanceWake(hero, vel.length(), dt)
 
   if (hp <= 0) {
-    stopArena()
+    stopArena(); stopTrial()
     recallTimer = 1.8; boost = false; overdriveTime = 0
-    toast('机体过载 · 正在紧急跃迁回浮空母舰...', 1.8)
+    toast('机甲受损，正在返回母舰…', 1.8)
     sfx.overload()
   }
 
   const aliveFoes = foes.filter(f => f.o.visible && f.dying <= 0)
   $('score').innerHTML = `<b>探索</b> ${currentRegion.zh}　<em>合金</em> ${state.alloy}　<em>晶核</em> ${state.cores}`
-  $('speed').textContent = Math.round(vel.length() * 3.6) + ' KM/H　' + Math.round(pos.y) + ' M'
+  $('speed').textContent = Math.round(vel.length() * 3.6) + ' 公里/小时　' + Math.round(pos.y) + ' 米'
   prevSniperWarning = sniperWarning
   draw(target, nearHub, aliveFoes, sniperWarning)
 }
@@ -5021,11 +5502,11 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
     c.font = 'italic 1000 ' + size + 'px Arial, "PingFang SC", sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#0d1124'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y)
   }
 
-  for (const rv of relicVaults) if (!rv.found) {
+  for (const rv of relicVaults) if (!rv.found && (!activeTrial || scanMarkTime > 0)) {
     const d = rv.o.position.distanceTo(pos)
     if (d < (scanMarkTime > 0 ? stats.scanRadius : 220)) {
       const q = project(rv.o.position)
-      if (q) label(`✦ 秘境遗迹 · ${rv.zh} ${Math.round(d)}m`, q[0], q[1] - 20, '#ffd24a', 15)
+      if (q) label(`✦ 遗迹 · ${rv.zh} ${Math.round(d)} 米`, q[0], q[1] - 20, '#ffd24a', 15)
     }
   }
   // Safe South Bay live-fire training target markers (calm onboarding!)
@@ -5039,7 +5520,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
     c.strokeStyle = '#52ffff'; c.lineWidth = 2.0
     c.beginPath(); c.arc(q[0], q[1], 14, 0, pi * 2); c.stroke()
     c.restore()
-    label(`◎ ${tt.name} ${d}m`, q[0], q[1] - 20, '#52ffff', 13)
+    label(`◎ ${tt.name} ${d} 米`, q[0], q[1] - 20, '#52ffff', 13)
   }
   // Crisp Destiny-style golden target markers on active Resonance Shield Orbs!
   for (const orb of resonanceOrbs) {
@@ -5054,20 +5535,20 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
     c.strokeStyle = '#ffdf48'; c.lineWidth = 2.4
     c.strokeRect(-11, -11, 22, 22)
     c.restore()
-    label(`✦ 谐振信标 ${d}m`, q[0], q[1] - 20, '#ffdf48', 13)
+    label(`✦ 护盾节点 ${d} 米`, q[0], q[1] - 20, '#ffdf48', 13)
   }
   if (scanMarkTime > 0) {
     for (const r of relays) if (!r.cleared) {
       const d = r.o.position.distanceTo(pos)
-      if (d < stats.scanRadius) { const q = project(r.o.position); if (q) label(`◆ ${r.name} ${Math.round(d)}m`, q[0], q[1] - 18, '#ff4a68', 15) }
+      if (d < stats.scanRadius) { const q = project(r.o.position); if (q) label(`◆ ${r.name} ${Math.round(d)} 米`, q[0], q[1] - 18, '#ff4a68', 15) }
     }
     for (const cr of crystals) if (!cr.mined) {
       const d = cr.o.position.distanceTo(pos)
-      if (d < stats.scanRadius) { const q = project(cr.o.position); if (q) label(`◇ 晶核 ${Math.round(d)}m`, q[0], q[1] - 14, '#52ffff', 14) }
+      if (d < stats.scanRadius) { const q = project(cr.o.position); if (q) label(`◇ 晶核 ${Math.round(d)} 米`, q[0], q[1] - 14, '#52ffff', 14) }
     }
     for (const pk of pickups) if (pk.visible) {
       const d = pk.position.distanceTo(pos)
-      if (d < stats.scanRadius) { const q = project(pk.position); if (q) label(`▣ 黑匣子 ${Math.round(d)}m`, q[0], q[1] - 14, '#9effb6', 13) }
+      if (d < stats.scanRadius) { const q = project(pk.position); if (q) label(`▣ 黑匣子 ${Math.round(d)} 米`, q[0], q[1] - 14, '#9effb6', 13) }
     }
   }
 
@@ -5083,7 +5564,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
     const locked = target === f
     const rad = T.MathUtils.clamp(h * (f.kind === 'boss' || f.kind === 'dreadnought' ? 4.2 : (f.kind === 'titan' || f.kind === 'carrier' || f.kind === 'cruiser') ? 3.4 : (f.kind === 'gunship' || f.kind === 'vanguard' || f.kind === 'valkyrie_ace') ? 2.1 : 1.15) / max(12, dist), 20, 112)
     if (Math.hypot(q[0] - w / 2, q[1] - h / 2) > 42 || isMajor || isElite || f.staggerT > 0) {
-      const tag = f.staggerT > 0 ? '⚡ OVERLOAD' : f.subBossName ? `★ ${f.subBossName}` : f.kind === 'boss' ? '★ 轨道守卫者' : f.kind === 'dreadnought' ? '★ 天穹无畏堡垒' : f.kind === 'cruiser' ? '★ 铁穹驱逐舰' : f.kind === 'carrier' ? '★ 蜂群空天母舰' : f.kind === 'titan' ? '★ 巨像攻城舰' : f.kind === 'valkyrie_ace' ? '◆ 苍白影翼王牌' : f.kind === 'artillery_barge' ? '◆ 重炮轰击舰' : f.kind === 'aegis_weaver' ? '✦ 光幕支援机' : f.missileLock > 0 ? '▲ MISSILE LOCK!' : f.sniperLock > 0 ? '▲ SNIPER LOCK' : f.kind === 'gunship' ? '◆ 蝰蛇炮艇' : f.kind === 'vanguard' ? '◆ 赤骸重甲机' : f.charge.visible ? '!' : f.kind === 'heavy' ? '◆' : f.kind === 'sniper' ? '◇' : f.kind === 'turret' ? '▣' : '▼'
+      const tag = f.staggerT > 0 ? '⚡ 已失衡' : f.subBossName ? `★ ${f.subBossName}` : f.kind === 'boss' ? '★ 大坝守卫' : f.kind === 'dreadnought' ? '★ 重型战舰' : f.kind === 'cruiser' ? '★ 巡洋舰' : f.kind === 'carrier' ? '★ 无人机母舰' : f.kind === 'titan' ? '★ 攻城舰' : f.kind === 'valkyrie_ace' ? '◆ 王牌战机' : f.kind === 'artillery_barge' ? '◆ 重炮舰' : f.kind === 'aegis_weaver' ? '✦ 支援机' : f.missileLock > 0 ? '▲ 导弹已锁定你' : f.sniperLock > 0 ? '▲ 狙击机已瞄准' : f.kind === 'gunship' ? '◆ 炮艇' : f.kind === 'vanguard' ? '◆ 重甲机' : f.charge.visible ? '!' : f.kind === 'heavy' ? '◆' : f.kind === 'sniper' ? '◇' : f.kind === 'turret' ? '▣' : '▼'
       label(tag, q[0], q[1] - rad - 12, f.staggerT > 0 ? '#ffcf33' : (f.missileLock > 0 || f.sniperLock > 0 || f.charge.visible) ? '#ff2b4a' : isMajor ? '#ffcf33' : (f.kind === 'gunship' || f.kind === 'vanguard') ? '#ff8b3d' : locked ? '#ffcc31' : f.kind === 'sniper' ? '#ff5ce8' : '#ff425d', f.charge.visible || isMajor || f.staggerT > 0 || f.missileLock > 0 ? 19 : 15)
     }
     if (locked) {
@@ -5122,7 +5603,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
         c.strokeStyle = '#0d1124'; c.lineWidth = 4; c.strokeRect(-wr, -wr, wr * 2, wr * 2)
         c.strokeStyle = '#ffdf48'; c.lineWidth = 2.0; c.strokeRect(-wr, -wr, wr * 2, wr * 2)
         c.restore()
-        if (locked || dist < 145) label('◎ CORE', qWp[0], qWp[1] - 16, '#ffdf48', 11)
+        if (locked || dist < 145) label('◎ 反应堆', qWp[0], qWp[1] - 16, '#ffdf48', 11)
       }
     }
   }
@@ -5151,7 +5632,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
         c.fillStyle = onLead ? '#ffdf48' : '#52ffff'
         c.beginPath(); c.arc(qL[0], qL[1], 2.4, 0, pi * 2); c.fill()
         c.restore()
-        if (onLead) label('LEAD', qL[0], qL[1] - pr - 7, '#ffdf48', 11)
+        if (onLead) label('瞄准这里', qL[0], qL[1] - pr - 7, '#ffdf48', 11)
       }
     }
   }
@@ -5172,7 +5653,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
         c.strokeStyle = '#0d1124'; c.lineWidth = 4.5; c.strokeRect(-11, -11, 22, 22)
         c.strokeStyle = '#ff2848'; c.lineWidth = 2.4; c.strokeRect(-11, -11, 22, 22)
         c.restore()
-        label(`▲ MSL ${md}m`, qm[0], qm[1] - 18, '#ff3352', 13)
+        label(`▲ 导弹 ${md} 米`, qm[0], qm[1] - 18, '#ff3352', 13)
       } else {
         const loc = em.o.position.clone().applyMatrix4(cam.matrixWorldInverse)
         const ang = Math.atan2(-loc.y, loc.x)
@@ -5186,7 +5667,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
         c.beginPath(); c.moveTo(14, 0); c.lineTo(-8, -9); c.lineTo(-3, 0); c.lineTo(-8, 9); c.closePath()
         c.stroke(); c.fill()
         c.restore()
-        label(`MSL ${md}m`, ex, ey - 14, '#ff3352', 12)
+        label(`导弹 ${md} 米`, ex, ey - 14, '#ff3352', 12)
       }
     }
   }
@@ -5312,6 +5793,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
   }
 
   // Compass Priority: Active Trial Ring > Active Sky-Arena Foe > User Waypoint / Bounty > World Event > Nearest Relay > Boss
+  const chapter = getCurrentChapter(state)
   let navTarget = null
   if (activeTrial && activeTrial.rings[activeTrial.nextIdx]) navTarget = activeTrial.rings[activeTrial.nextIdx].pos.clone()
   else if (activeArena) {
@@ -5320,8 +5802,15 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
   }
   else if (state.waypoint) navTarget = V(state.waypoint.x, state.waypoint.y, state.waypoint.z)
   else if (activeEvent) navTarget = V(activeEvent.x, activeEvent.y, activeEvent.z)
-  else {
-    const uncleared = relays.filter(r => !r.cleared).sort((a, b) => a.o.position.distanceTo(pos) - b.o.position.distanceTo(pos))[0]
+  else if (missionPhase === 3 && chapter.relay) {
+    const relay = relays.find(r => r.id === chapter.relay)
+    const site = SUB_BOSS_SITES.find(sb => sb.id === chapter.subBoss)
+    const foe = aliveFoes.find(f => f.subBossId === chapter.subBoss)
+    navTarget = relay && !relay.cleared ? relay.o.position.clone() : foe ? foe.o.position.clone()
+      : site ? V(site.x, site.y, site.z) : sandbox.motherportPos.clone()
+  } else {
+    const objectives = missionPhase === 1 ? innerRelays : missionPhase === 2 ? [] : relays
+    const uncleared = objectives.filter(r => !r.cleared).sort((a, b) => a.o.position.distanceTo(pos) - b.o.position.distanceTo(pos))[0]
     navTarget = (uncleared ? uncleared.o.position : boss.o.visible ? boss.o.position : sandbox.motherportPos).clone()
   }
   const delta = navTarget.clone().sub(pos), az = delta.lengthSq() < 0.001 ? 0 : Math.atan2(delta.x, -delta.z) + yaw
@@ -5347,12 +5836,12 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
 
   // Active Regional Sub-Boss / Titan / Carrier / Apex / Final Boss HUD Health Card
   let activeBossInfo = null
-  if (active) {
+  if (active && !activeTrial) {
     for (const br of boostRings) {
       const bd = br.pos.distanceTo(pos)
       if (bd < 260 && br.cd <= 0) {
         const bq = project(br.pos)
-        if (bq) label(`◎ 加速环 ${Math.round(bd)}m`, bq[0], bq[1] - 26, '#3ef8ff', 13)
+        if (bq) label(`◎ 加速环 ${Math.round(bd)} 米`, bq[0], bq[1] - 26, '#3ef8ff', 13)
       }
     }
   }
@@ -5361,7 +5850,7 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
     .sort((a, b) => a.o.position.distanceTo(pos) - b.o.position.distanceTo(pos))[0]
   if (nearBossFoe && !activeTrial) {
     activeBossInfo = {
-      name: nearBossFoe.subBossName || (nearBossFoe.kind === 'boss' ? '轨道守卫者' : nearBossFoe.kind === 'dreadnought' ? '天穹无畏堡垒' : nearBossFoe.kind === 'cruiser' ? '铁穹空天驱逐舰' : nearBossFoe.kind === 'carrier' ? '蜂群空天母舰' : '巨像攻城舰'),
+      name: nearBossFoe.subBossName || (nearBossFoe.kind === 'boss' ? '大坝守卫' : nearBossFoe.kind === 'dreadnought' ? '重型战舰' : nearBossFoe.kind === 'cruiser' ? '巡洋舰' : nearBossFoe.kind === 'carrier' ? '无人机母舰' : '攻城舰'),
       pct: Math.max(0, nearBossFoe.hp / nearBossFoe.maxHp),
       phase: nearBossFoe.bossPhase || 1,
       isFinal: nearBossFoe.kind === 'boss',
@@ -5412,18 +5901,18 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
     boost, aim: aimFactor, slash: t === 0 ? 0.54 : slash, speed: Math.round(vel.length() * 3.6), height: Math.round(pos.y), yaw, roll,
     distance: Math.round(delta.length()), bearing: Math.atan2(sin(az), cos(az)), remaining: Math.round(delta.y),
     survey, pods, heat, enemy: aliveFoes.length, muted: sfx.isMuted(), locked: !!target, shotKick,
-    region: currentRegion, radioText: radioTimer > 0 ? radioOverride : '',
-    alloy: state.alloy, cores: state.cores, relaysCleared: state.relaysCleared.length, relaysTotal: relays.length,
-    threatLevel: state.threatLevel, weaponName: stats.weapon.name, scanCool, nearHub, radarBlips,
+    region: currentRegion, radioText: radioTimer > 0 && !activeTrial ? radioOverride : '',
+    alloy: state.alloy, cores: state.cores, relaysCleared: innerRelays.length - innerRemaining(), relaysTotal: innerRelays.length,
+    threatLevel: state.threatLevel, weaponName: stats.weapon.zh, scanCool, nearHub, radarBlips,
     missileCool, missileMax: stats.missileCd, slashCombo, combatMode, activeSlot,
-    slot1Label: (() => { const n = (WEAPONS[state.primary] || WEAPONS.pulse).name; return n.includes('//') ? n.split('//')[1].trim() : n })(),
-    slot2Label: (() => { if (!state.secondary || state.secondary === 'blade') return 'PHASE BLADE'; const n = (WEAPONS[state.secondary] || WEAPONS.pulse).name; return n.includes('//') ? n.split('//')[1].trim() : n })(),
+    slot1Label: (WEAPONS[state.primary] || WEAPONS.pulse).zh,
+    slot2Label: !state.secondary || state.secondary === 'blade' ? '光刃' : (WEAPONS[state.secondary] || WEAPONS.pulse).zh,
     missionPhase, bossHpPct: boss.o.visible ? Math.max(0, boss.hp / boss.maxHp) : 0, bossAlive: boss.o.visible, bossPhase: boss.bossPhase,
     overdriveCharge, overdriveTime, overdriveMax: stats.overdriveDur, styleScore,
-    activeTrial, activeBounty, activeArena, activeWorldEvent: activeEvent, activeChapter: getCurrentChapter(state),
+    activeTrial, activeBounty, activeArena, activeWorldEvent: activeEvent, activeChapter: chapter,
     activeBossInfo, wingCool, wingActive: state.wingmanEnabled !== false, orbitalCool,
     frameTag: stats.frame.zh.split('·')[0].trim(), activeContractText,
-    weatherLabel: WEATHER_MOODS[activeMoodId]?.zh || '黄金薄暮',
+    weatherLabel: WEATHER_MOODS[activeMoodId]?.zh || '黄昏',
     offscreenArrows, sniperWarning, pilotRank: stats.rank,
     rwrLocking,
     flareCool,
@@ -5440,11 +5929,11 @@ function draw(target, nearHub = false, aliveFoes = [], sniperWarning = false) {
     activeBuffs: (() => {
       const b = []
       if (stats.striker2 && strikerStacks > 0) b.push({ label: `突袭 ×${strikerStacks}`, col: '#ff4868' })
-      if (roninStepT > 0) b.push({ label: `影步 ${roninStepT.toFixed(1)}s`, col: '#c46bff' })
-      if (iaidoStacks > 0) b.push({ label: `居合 ×${iaidoStacks}`, col: '#d072ff' })
-      if (paleGhostBuff > 0) b.push({ label: `幽灵 +${paleGhostBuff * 40}%`, col: '#ff5296' })
-      if (stats.exoticId === 'solaris_crown' && solarisHitCount > 0) b.push({ label: `烈焰 ${solarisHitCount}/6`, col: '#ff9632' })
-      if (aegisHeartCd > 0) b.push({ label: `壁垒CD ${Math.ceil(aegisHeartCd)}s`, col: '#4cb4ff' })
+      if (roninStepT > 0) b.push({ label: `反击 ${roninStepT.toFixed(1)} 秒`, col: '#c46bff' })
+      if (iaidoStacks > 0) b.push({ label: `连斩 ×${iaidoStacks}`, col: '#d072ff' })
+      if (paleGhostBuff > 0) b.push({ label: `下一发 +${paleGhostBuff * 40}%`, col: '#ff5296' })
+      if (stats.exoticId === 'solaris_crown' && solarisHitCount > 0) b.push({ label: `爆破弹匣 ${solarisHitCount}/6`, col: '#ff9632' })
+      if (aegisHeartCd > 0) b.push({ label: `应急护盾 ${Math.ceil(aegisHeartCd)} 秒`, col: '#4cb4ff' })
       return b
     })(),
     gamepadOn: !!padState,
@@ -5476,6 +5965,7 @@ function loop(now) {
   try {
   if (resizeAfter && now >= resizeAfter) { resizeAfter = 0; resize() }
   const rawDt = min(0.052, (now - prev) / 1000); prev = now
+  if (operation) { time.value = now / 1000; operation.frame(rawDt, w, h); return }
   // Real-time cinematic & slow-motion timers
   if (launchCineT > 0) {
     launchCineT = max(0, launchCineT - rawDt)
@@ -5510,7 +6000,7 @@ function loop(now) {
     if (padState.pauseEdge) { if (hangar.isOpen()) hangar.close(); else setPaused(!paused) }
     if (padState.hangarEdge && !paused) { if (hangar.isOpen()) hangar.close(); else openHangar() }
     if (!hangar.isOpen() && !paused && !photoMode) {
-      if (Math.abs(padState.moveX) > 0.1 || Math.abs(padState.moveY) > 0.1 || padState.fire) start()
+      if (Math.abs(padState.moveX) > 0.1 || Math.abs(padState.moveY) > 0.1 || padState.fire) { start(); if (active && !state.tutorialDone) { if (Math.abs(padState.moveX) > 0.1 || Math.abs(padState.moveY) > 0.1) markTutorial('move'); if (padState.fire) markTutorial('fire') } }
       if (padState.swapWeaponEdge) { if (combatMode !== 'gun') setCombatMode('gun'); else cycleGun() }
       if (padState.bladeToggleEdge) setCombatMode(combatMode === 'gun' ? 'blade' : 'gun')
       if (padState.wingmanEdge) { start(); triggerWingmanStrike() }
@@ -5527,6 +6017,11 @@ function loop(now) {
     }
   }
 
+  if (hangar.guide) {
+    ctx.clearRect(0,0,w,h)
+    hangar.guide.frame(pipeline,now,rawDt,w,h)
+    return
+  }
   vfx.decayLight(rawDt)
   if (active && !hangar.isOpen() && !paused && (state.weatherMode === 'auto' || !state.weatherMode)) weatherClock += rawDt
   activeMoodId = getActiveMoodId()

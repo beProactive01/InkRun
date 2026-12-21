@@ -6,16 +6,17 @@ const KEY = 'inkrun_sandbox_v4'
 
 export const REGION_TIERS = {
   hub:         { tier: 1, tag: 'SAFE', hpMul: 1.00, dmgMul: 1.00, lootMul: 1.00, color: '#42d7f6' },
-  canyon:      { tier: 1, tag: 'LV.1 断谷前线', hpMul: 1.00, dmgMul: 1.00, lootMul: 1.05, color: '#42d7f6' },
-  shipyard:    { tier: 2, tag: 'LV.2 峡湾战区', hpMul: 1.30, dmgMul: 1.15, lootMul: 1.45, color: '#5ce8a0' },
-  quarry:      { tier: 2, tag: 'LV.2 峡湾战区', hpMul: 1.32, dmgMul: 1.15, lootMul: 1.50, color: '#5ce8a0' },
-  reef:        { tier: 2, tag: 'LV.2 峡湾战区', hpMul: 1.28, dmgMul: 1.14, lootMul: 1.45, color: '#5ce8a0' },
-  highland:    { tier: 2, tag: 'LV.2 峡湾战区', hpMul: 1.35, dmgMul: 1.18, lootMul: 1.55, color: '#5ce8a0' },
-  skyline:     { tier: 3, tag: 'LV.3 高空要塞', hpMul: 1.68, dmgMul: 1.32, lootMul: 1.95, color: '#ffbb59' },
-  citadel:     { tier: 3, tag: 'LV.3 巨坝核心', hpMul: 1.78, dmgMul: 1.36, lootMul: 2.10, color: '#ffbb59' },
-  archipelago: { tier: 4, tag: 'LV.4 终焉外域', hpMul: 2.15, dmgMul: 1.48, lootMul: 2.65, color: '#ff4b72' },
-  badlands:    { tier: 4, tag: 'LV.4 终焉外域', hpMul: 2.25, dmgMul: 1.52, lootMul: 2.80, color: '#ff4b72' },
-  trench:      { tier: 4, tag: 'LV.4 终焉外域', hpMul: 2.38, dmgMul: 1.58, lootMul: 3.00, color: '#d072ff' },
+  windfarm:    { tier: 1, tag: '1级 海上风电场', hpMul: 1.00, dmgMul: 1.00, lootMul: 1.00, color: '#5ce8cf' },
+  canyon:      { tier: 1, tag: '1级 断谷水坝', hpMul: 1.00, dmgMul: 1.00, lootMul: 1.05, color: '#42d7f6' },
+  shipyard:    { tier: 2, tag: '2级 旧船坞', hpMul: 1.30, dmgMul: 1.15, lootMul: 1.45, color: '#5ce8a0' },
+  quarry:      { tier: 2, tag: '2级 水晶矿坑', hpMul: 1.32, dmgMul: 1.15, lootMul: 1.50, color: '#5ce8a0' },
+  reef:        { tier: 2, tag: '2级 红礁湾', hpMul: 1.28, dmgMul: 1.14, lootMul: 1.45, color: '#5ce8a0' },
+  highland:    { tier: 2, tag: '2级 双瀑谷', hpMul: 1.35, dmgMul: 1.18, lootMul: 1.55, color: '#5ce8a0' },
+  skyline:     { tier: 3, tag: '3级 风车山', hpMul: 1.68, dmgMul: 1.32, lootMul: 1.95, color: '#ffbb59' },
+  citadel:     { tier: 3, tag: '3级 北部大坝', hpMul: 1.78, dmgMul: 1.36, lootMul: 2.10, color: '#ffbb59' },
+  archipelago: { tier: 4, tag: '4级 东海沉船区', hpMul: 2.15, dmgMul: 1.48, lootMul: 2.65, color: '#ff4b72' },
+  badlands:    { tier: 4, tag: '4级 西部断崖', hpMul: 2.25, dmgMul: 1.52, lootMul: 2.80, color: '#ff4b72' },
+  trench:      { tier: 4, tag: '4级 北部大裂谷', hpMul: 2.38, dmgMul: 1.58, lootMul: 3.00, color: '#d072ff' },
 }
 
 export function getRegionTier(regionId) {
@@ -24,176 +25,176 @@ export function getRegionTier(regionId) {
 
 // 8 Hidden Exploration Relic Vaults (each grants a PERMANENT passive buff + core burst!)
 export const RELIC_VAULTS = [
-  { id: 'relic_canyon',      region: 'canyon',      zh: '断谷古闸核心',   stat: 'hp',       bonus: 0.08, label: '永久 +8% 最大耐久',     x: -44,  y: 26,  z: -286, rewardAlloy: 160, rewardCores: 2, xp: 140 },
-  { id: 'relic_shipyard',    region: 'shipyard',    zh: '沉船反应堆芯',   stat: 'shield',   bonus: 0.10, label: '永久 +10% 蓝盾容量',    x: 342,  y: 24,  z: -110, rewardAlloy: 200, rewardCores: 2, xp: 170 },
-  { id: 'relic_quarry',      region: 'quarry',      zh: '晶脉共鸣原石',   stat: 'dmg',      bonus: 0.07, label: '永久 +7% 全枪械伤害',   x: -350, y: 22,  z: -214, rewardAlloy: 210, rewardCores: 2, xp: 180 },
-  { id: 'relic_reef',        region: 'reef',        zh: '赤潮推进秘匣',   stat: 'speed',    bonus: 0.06, label: '永久 +6% 飞行极速',     x: 342,  y: 18,  z: 166,  rewardAlloy: 200, rewardCores: 2, xp: 170 },
-  { id: 'relic_highland',    region: 'highland',    zh: '双瀑灵能棱镜',   stat: 'blade',    bonus: 0.12, label: '永久 +12% 光刃与剑气伤', x: -254, y: 46,  z: 148,  rewardAlloy: 220, rewardCores: 2, xp: 190 },
-  { id: 'relic_archipelago', region: 'archipelago', zh: '无畏舰主控核',   stat: 'loot',     bonus: 0.15, label: '永久 +15% 合金与经验',   x: 734,  y: 34,  z: -248, rewardAlloy: 340, rewardCores: 4, xp: 280 },
-  { id: 'relic_badlands',    region: 'badlands',    zh: '黑曜熔炉模块',   stat: 'overdrive',bonus: 0.16, label: '永久 +16% 超载充能',     x: -790, y: 126, z: -560, rewardAlloy: 360, rewardCores: 4, xp: 300 },
-  { id: 'relic_trench',      region: 'trench',      zh: '星环奇点秘钥',   stat: 'energy',   bonus: 0.12, label: '永久 +12% 能量与回复',   x: 355,  y: 44,  z: -1165,rewardAlloy: 420, rewardCores: 5, xp: 350 },
+  { id: 'relic_canyon',      region: 'canyon',      zh: '断谷闸门',   stat: 'hp',       bonus: 0.08, label: '耐久上限永久 +8%',     x: -44,  y: 26,  z: -286, rewardAlloy: 160, rewardCores: 2, xp: 140 },
+  { id: 'relic_shipyard',    region: 'shipyard',    zh: '沉船反应堆',   stat: 'shield',   bonus: 0.10, label: '护盾上限永久 +10%',    x: 342,  y: 24,  z: -110, rewardAlloy: 200, rewardCores: 2, xp: 170 },
+  { id: 'relic_quarry',      region: 'quarry',      zh: '矿坑原石',   stat: 'dmg',      bonus: 0.07, label: '枪炮伤害永久 +7%',   x: -350, y: 22,  z: -214, rewardAlloy: 210, rewardCores: 2, xp: 180 },
+  { id: 'relic_reef',        region: 'reef',        zh: '赤潮号推进器',   stat: 'speed',    bonus: 0.06, label: '最高飞行速度永久 +6%',     x: 342,  y: 18,  z: 166,  rewardAlloy: 200, rewardCores: 2, xp: 170 },
+  { id: 'relic_highland',    region: 'highland',    zh: '双瀑谷棱镜',   stat: 'blade',    bonus: 0.12, label: '光刃和剑气伤害永久 +12%', x: -254, y: 46,  z: 148,  rewardAlloy: 220, rewardCores: 2, xp: 190 },
+  { id: 'relic_archipelago', region: 'archipelago', zh: '无畏号主机',   stat: 'loot',     bonus: 0.15, label: '合金收入永久 +15%',   x: 734,  y: 34,  z: -248, rewardAlloy: 340, rewardCores: 4, xp: 280 },
+  { id: 'relic_badlands',    region: 'badlands',    zh: '断崖熔炉',   stat: 'overdrive',bonus: 0.16, label: '超载充能速度永久 +16%',     x: -790, y: 126, z: -560, rewardAlloy: 360, rewardCores: 4, xp: 300 },
+  { id: 'relic_trench',      region: 'trench',      zh: '备用电池',   stat: 'energy',   bonus: 0.12, label: '能量上限和恢复速度永久 +12%',   x: 355,  y: 44,  z: -1165,rewardAlloy: 420, rewardCores: 5, xp: 350 },
 ]
 
 export const DIFFICULTIES = {
   standard: {
-    id: 'standard', zh: '标准模式', en: 'STANDARD',
-    desc: '高强度硬核空战体验，敌军火力与装甲全面强化。',
+    id: 'standard', zh: '标准', en: 'STANDARD',
+    desc: '适合初次出击，熟悉飞行和战斗。',
     enemyDmg: 1.35, enemyHp: 1.0, enemyRate: 0.82, rewardMul: 1.0, color: '#42d7f6',
   },
   ace: {
-    id: 'ace', zh: '王牌模式', en: 'ACE PILOT',
-    desc: '敌军火力与机动显著提升，全额合金与经验收益 +35%！',
+    id: 'ace', zh: '困难', en: 'ACE PILOT',
+    desc: '敌人更耐打，射击更快。合金奖励增加 35%。',
     enemyDmg: 1.78, enemyHp: 1.28, enemyRate: 0.68, rewardMul: 1.35, color: '#ffbb59',
   },
   inferno: {
-    id: 'inferno', zh: '炼狱模式', en: 'INFERNO',
-    desc: '极限弹幕与高侵略 AI 协同，全额合金与经验收益 +80%！',
+    id: 'inferno', zh: '极难', en: 'INFERNO',
+    desc: '敌人火力最强，弹幕更密。合金奖励增加 80%。',
     enemyDmg: 2.32, enemyHp: 1.62, enemyRate: 0.56, rewardMul: 1.80, color: '#e22a67',
   },
 }
 
 export const ELEMENTS = {
-  solar: { id: 'solar', zh: '烈焰', en: 'SOLAR', color: '#ff8a2e', icon: '🔥', desc: '叠加灼烧，叠满触发大范围烈焰引爆 (IGNITION)' },
-  arc:   { id: 'arc',   zh: '电弧', en: 'ARC',   color: '#46ecff', icon: '⚡', desc: '高效破除蓝盾并弹射 32m 连锁电弧 (JOLT)' },
-  void:  { id: 'void',  zh: '虚空', en: 'VOID',  color: '#c26cff', icon: '✦', desc: '施加 25% 虚空易伤 (WEAKEN) 与紫晶爆破' },
+  solar: { id: 'solar', zh: '火焰', en: 'SOLAR', color: '#ff8a2e', icon: '🔥', desc: '爆炸能同时击中附近的敌人' },
+  arc:   { id: 'arc',   zh: '电弧', en: 'ARC',   color: '#46ecff', icon: '⚡', desc: '可击破护盾，连锁闪电能打到 32 米内的敌人' },
+  void:  { id: 'void',  zh: '削弱', en: 'VOID',  color: '#c26cff', icon: '✦', desc: '被削弱的敌人多受 25% 伤害' },
 }
 
 export const BRAND_SETS = {
   striker: {
-    id: 'striker', zh: '赤红火控 · 突袭者', en: 'STRIKER // RED', core: 'red', color: '#ff4868',
-    p2: '【2件】连续命中叠层（上限25层，每层枪伤+2.5%、射速+1%）',
-    p3: '【3件】15层以上暴击触发灼烧且无视 35% 敌方护盾减伤',
+    id: 'striker', zh: '突袭', en: 'STRIKER // RED', core: 'red', color: '#ff4868',
+    p2: '【2件】射击命中后，每层枪炮伤害 +2.5%、射速 +1%，最多 25 层',
+    p3: '【3件】满 15 层后更容易打穿护盾，射击暴击时有 25% 概率引爆',
   },
   bulwark: {
-    id: 'bulwark', zh: '圣盾堡垒 · 铸造厂', en: 'BULWARK // BLUE', core: 'blue', color: '#42b8ff',
-    p2: '【2件】蓝盾上限+30%，击坠或破盾获赠虚空过充护盾',
-    p3: '【3件】蓝盾存在时额外减伤+18%，弹反/光刃施加虚空易伤',
+    id: 'bulwark', zh: '防护', en: 'BULWARK // BLUE', core: 'blue', color: '#42b8ff',
+    p2: '【2件】护盾上限 +30%。击杀或破盾都能回盾，最多回到上限的 125%',
+    p3: '【3件】有护盾时额外减伤 18%。光刃命中可削弱敌人',
   },
   arc_proto: {
-    id: 'arc_proto', zh: '电弧协议 · 技师网', en: 'ARC PROTOCOL // YELLOW', core: 'yellow', color: '#ffcf40',
-    p2: '【2件】技能阶级+2，导弹/僚机/轨道炮冷却-26%，技能触发连锁电弧',
-    p3: '【3件】破盾/击杀返还 32% 导弹与超载充能，超载期周期释放链电',
+    id: 'arc_proto', zh: '电弧', en: 'ARC PROTOCOL // YELLOW', core: 'yellow', color: '#ffcf40',
+    p2: '【2件】技能等级 +2，冷却缩短 26%。导弹命中时释放连锁闪电',
+    p3: '【3件】破盾或击杀可缩短导弹冷却、加快超载充能。超载时持续放电',
   },
   ronin: {
-    id: 'ronin', zh: '修罗影流 · 鬼武者', en: 'RONIN // VOID', core: 'red', color: '#c46bff',
-    p2: '【2件】闪避/光刃触发 4s「影步」（暴击率+45%、移速+18%）',
-    p3: '【3件】剑气与黑洞施加「虚空引爆」，目标受后续伤害连环爆破',
+    id: 'ronin', zh: '反击', en: 'RONIN // VOID', core: 'red', color: '#c46bff',
+    p2: '【2件】闪避或挥刀后的 4 秒内，暴击率 +45%、速度 +18%',
+    p3: '【3件】用光刃削弱敌人，再次命中可引爆目标，波及附近敌人',
   },
 }
 
 export const EXOTIC_CORES = [
   {
-    id: 'solaris_crown', zh: '太阳神之冠', en: 'SOLARIS CROWN', element: 'solar', core: 'red', color: '#ff9632',
-    tag: '烈焰引爆核心',
-    desc: '【异域特效】连续命中 6 发在目标处引爆「烈焰新星」(24m 高额灼烧爆破) 并瞬间装填 50% 弹匣！',
+    id: 'solaris_crown', zh: '爆破弹匣', en: 'SOLARIS CROWN', element: 'solar', core: 'red', color: '#ff9632',
+    tag: '范围爆炸',
+    desc: '射击每命中 6 次，就在目标周围引发半径 24 米的爆炸，并补充半个弹匣。',
     cost: { alloy: 240, cores: 3 },
   },
   {
-    id: 'pale_ghost', zh: '苍白幽灵', en: 'PALE GHOST', element: 'arc', core: 'red', color: '#ff5296',
-    tag: '狙击永动核心',
-    desc: '【异域特效】弱点/失衡暴击立即返还 1 发弹药，并使下一发枪械伤害提升 +40%（最高叠 2 层）！',
+    id: 'pale_ghost', zh: '精准回弹', en: 'PALE GHOST', element: 'arc', core: 'red', color: '#ff5296',
+    tag: '暴击补弹',
+    desc: '射击暴击时补回 1 发子弹，下一枪伤害提高 40%，最多叠加 2 次。',
     cost: { alloy: 260, cores: 3 },
   },
   {
-    id: 'mjolnir_coil', zh: '雷神之锤线圈', en: 'MJOLNIR COIL', element: 'arc', core: 'yellow', color: '#46f0ff',
-    tag: '电弧雷暴核心',
-    desc: '【异域特效】长按 [E] 导弹齐射进化为「电弧集束雷暴」，命中即向 28m 内弹射 3 道连锁闪电并直接击碎蓝盾！',
+    id: 'mjolnir_coil', zh: '闪电导弹', en: 'MJOLNIR COIL', element: 'arc', core: 'yellow', color: '#46f0ff',
+    tag: '连锁破盾',
+    desc: '导弹爆炸时放出闪电，最多击中 32 米内的 3 个敌人，直接打破护盾。',
     cost: { alloy: 260, cores: 3 },
   },
   {
-    id: 'aegis_heart', zh: '永夜壁垒之心', en: 'AEGIS HEART', element: 'void', core: 'blue', color: '#4cb4ff',
-    tag: '不死堡垒核心',
-    desc: '【异域特效】护盾归零时自动触发「圣盾脉冲」：清除 28m 内所有敌弹并瞬间回复 48% 蓝盾（14 秒冷却）！',
+    id: 'aegis_heart', zh: '应急护盾', en: 'AEGIS HEART', element: 'void', core: 'blue', color: '#4cb4ff',
+    tag: '破盾自救',
+    desc: '护盾耗尽时自动恢复 48% 护盾，并清除 30 米内的敌方子弹。每 14 秒可触发一次。',
     cost: { alloy: 220, cores: 3 },
   },
   {
-    id: 'nameless_blade', zh: '无名浪人刃核', en: 'NAMELESS BLADE', element: 'void', core: 'red', color: '#d072ff',
-    tag: '居合剑圣核心',
-    desc: '【异域特效】光刃斩杀或破盾立即叠加「居合」(最高 3 层，近战伤+90%) 并回复 28% 蓝盾与 45 推进能！',
+    id: 'nameless_blade', zh: '连斩回盾', en: 'NAMELESS BLADE', element: 'void', core: 'red', color: '#d072ff',
+    tag: '光刃强化',
+    desc: '光刃击杀或破盾时，能量 +45，光刃伤害 +30%，最多叠加 3 次。击杀还会恢复 28% 护盾。',
     cost: { alloy: 280, cores: 4 },
   },
   {
-    id: 'void_weaver', zh: '奇点编织者', en: 'VOID WEAVER', element: 'void', core: 'yellow', color: '#9c5cff',
-    tag: '虚空易伤核心',
-    desc: '【异域特效】暴击或破盾有 30% 概率在目标处展开虚空力场，对 24m 敌机施加 6 秒「虚空易伤 (+25% 全伤)」！',
+    id: 'void_weaver', zh: '弱点标记', en: 'VOID WEAVER', element: 'void', core: 'yellow', color: '#9c5cff',
+    tag: '削弱敌人',
+    desc: '暴击或破盾时有 35% 的概率削弱目标，让它在 6 秒内多受 25% 伤害。',
     cost: { alloy: 300, cores: 4 },
   },
 ]
 
 export const BUILD_TEMPLATES = [
   {
-    id: 'tpl_striker', zh: '突袭烈焰暴击流', tag: '红核火力 · 叠层爆发', color: '#ff5268',
+    id: 'tpl_striker', zh: '连射爆破', tag: '持续射击 · 对付首领', color: '#ff5268',
     chassis: 'interceptor', primary: 'vulcan', secondary: 'railgun',
     modules: ['deadeye', 'breaker_core', 'salvo'], exotic: 'solaris_crown',
-    desc: '3件赤红突袭叠层 + 太阳神之冠烈焰引爆，专克巨舰与高血量首领输出窗口！',
+    desc: '用转轮机枪连续命中，逐步提高伤害。爆破弹匣能引爆目标，还能自动补弹。',
   },
   {
-    id: 'tpl_arc', zh: '电弧技师雷暴流', tag: '黄核技能 · 连锁清场', color: '#ffcf40',
+    id: 'tpl_arc', zh: '连锁闪电', tag: '导弹破盾 · 对付机群', color: '#ffcf40',
     chassis: 'bastion', primary: 'solaris', secondary: 'pulse',
     modules: ['capacitor', 'wing_sync', 'overclock'], exotic: 'mjolnir_coil',
-    desc: '3件电弧协议极速冷却 + 雷神之锤连锁导弹，技能循环永动机！',
+    desc: '用闪电导弹打破多架敌机的护盾。电弧套装能缩短冷却，让下一轮导弹更快就绪。',
   },
   {
-    id: 'tpl_ronin', zh: '虚空影刃刺客流', tag: '近战易伤 · 居合斩杀', color: '#c46bff',
+    id: 'tpl_ronin', zh: '近身连斩', tag: '贴身挥刀 · 恢复护盾', color: '#c46bff',
     chassis: 'phantom', primary: 'scatter', secondary: 'blade',
     modules: ['vortex_core', 'counter_blade', 'survey'], exotic: 'nameless_blade',
-    desc: '3件修罗影流虚空引爆 + 无名浪人居合叠加，贴身破盾一刀秒杀精英！',
+    desc: '闪避后贴近敌人，用光刃破盾再追击。每次用光刃击杀都能恢复护盾。',
   },
 ]
 
 export const STORY_CHARACTERS = {
-  linlan: { id: 'linlan', name: '林岚舰长', callsign: '苍穹号指挥官', color: '#42e8ff', badge: '岚' },
-  noah:   { id: 'noah',   name: '诺亚 // ISAC-9', callsign: '战术智能核心', color: '#ffcf48', badge: '诺' },
-  lujin:  { id: 'lujin',  name: '苍白爵士 · 陆烬', callsign: '前 0 号叛变王牌', color: '#ff4874', badge: '烬' },
-  falcon: { id: 'falcon', name: '影隼-02', callsign: 'AI 伴飞僚机', color: '#64f5a8', badge: '隼' },
+  linlan: { id: 'linlan', name: '林岚', callsign: '苍穹号舰长', color: '#42e8ff', badge: '岚' },
+  noah:   { id: 'noah',   name: '诺亚', callsign: '机载助手', color: '#ffcf48', badge: '诺' },
+  lujin:  { id: 'lujin',  name: '陆烬', callsign: '失踪的王牌飞行员', color: '#ff4874', badge: '烬' },
+  falcon: { id: 'falcon', name: '影隼', callsign: '僚机飞行员', color: '#64f5a8', badge: '隼' },
 }
 
 export const CHASSIS_FRAMES = {
   valkyrie: {
-    id: 'valkyrie', zh: '破空原型 · 均衡机架', en: 'VALKYRIE // BALANCED',
-    tag: '均衡万金油', cores: { red: 1, blue: 1, yellow: 1 },
-    desc: '经典高机动全能骨架，拥有均衡的装甲、能量护盾与推进性能，适合全地形适应作战。',
-    trait: '标准 2 芯片槽 · 红1/蓝1/黄1 均衡核心',
+    id: 'valkyrie', zh: '破空原型 · 均衡型', en: 'VALKYRIE // BALANCED',
+    tag: '攻守均衡', cores: { red: 1, blue: 1, yellow: 1 },
+    desc: '速度、耐久和护盾都很均衡，适合初次出击。',
+    trait: '2 个芯片槽 · 红、蓝、黄核心各 1 个',
     cost: null,
     hpMul: 1.0, shieldMul: 1.0, spdMul: 1.0, enMul: 1.0, bladeMul: 1.0, dmgMul: 1.0,
     extraMissiles: 0, resistAdd: 0, lungeAdd: 0, dodgeSlowDur: 1.30, dodgeDmgBonus: 1.25,
     waveEverySlash: false, moduleSlots: 2,
   },
   interceptor: {
-    id: 'interceptor', zh: '疾风猎隼 · 高速空战架', en: 'INTERCEPTOR // ACE',
-    tag: '极速·时停反击', cores: { red: 2, blue: 0, yellow: 1 },
-    desc: '超轻量化空优机架，极速 +18%、推进能量 +25%，解锁第 3 芯片槽，专精极限闪避子弹时间！',
-    trait: '3 芯片槽 · 红2/黄1 核心 · 闪避时停 1.85s 且增伤 +38%',
+    id: 'interceptor', zh: '猎隼 · 高速型', en: 'INTERCEPTOR // ACE',
+    tag: '闪避反击', cores: { red: 2, blue: 0, yellow: 1 },
+    desc: '最高速度提高 18%，能量上限提高 25%。耐久和护盾较低，适合边飞边打。',
+    trait: '3 个芯片槽 · 极限闪避后进入 1.15 秒慢动作，伤害 +18%',
     cost: { alloy: 240, cores: 3 },
     hpMul: 0.88, shieldMul: 0.92, spdMul: 1.18, enMul: 1.25, bladeMul: 1.0, dmgMul: 1.12,
     extraMissiles: 0, resistAdd: 0, lungeAdd: 4, dodgeSlowDur: 1.85, dodgeDmgBonus: 1.38,
     waveEverySlash: false, moduleSlots: 3,
   },
   bastion: {
-    id: 'bastion', zh: '苍穹铁壁 · 重装要塞架', en: 'BASTION // FORTRESS',
-    tag: '厚盾·弹幕齐射', cores: { red: 0, blue: 2, yellow: 1 },
-    desc: '双层重装骨架与超容再生护盾发生器，耐久 +40%、蓝盾容量 +65%、肩部导弹额外 +2 发！',
-    trait: '3 芯片槽 · 蓝2/黄1 核心 · 护盾 +65% · 减伤 +12% · 导弹 +2',
+    id: 'bastion', zh: '铁壁 · 重装型', en: 'BASTION // FORTRESS',
+    tag: '强化护盾', cores: { red: 0, blue: 2, yellow: 1 },
+    desc: '耐久提高 40%，护盾提高 65%，但飞得稍慢。适合正面迎战。',
+    trait: '3 个芯片槽 · 额外减伤 12% · 齐射增加 1 枚导弹',
     cost: { alloy: 280, cores: 4 },
     hpMul: 1.40, shieldMul: 1.65, spdMul: 0.92, enMul: 1.05, bladeMul: 1.0, dmgMul: 1.06,
     extraMissiles: 2, resistAdd: 0.12, lungeAdd: 0, dodgeSlowDur: 1.25, dodgeDmgBonus: 1.20,
     waveEverySlash: false, moduleSlots: 3,
   },
   phantom: {
-    id: 'phantom', zh: '影刃幽灵 · 剑气刺客架', en: 'PHANTOM // RONIN',
-    tag: '连斩月牙剑气', cores: { red: 2, blue: 0, yellow: 1 },
-    desc: '近战决斗特化机架，光刃伤害 +45%、突进距离 +22m，每次挥刃皆发射 95m 穿透月牙剑气波！',
-    trait: '3 芯片槽 · 红2/黄1 核心 · 每次挥刃释放月牙剑气 · 弹反强化',
+    id: 'phantom', zh: '影刃 · 近战型', en: 'PHANTOM // RONIN',
+    tag: '连续剑气', cores: { red: 2, blue: 0, yellow: 1 },
+    desc: '光刃伤害提高 45%，突进距离增加 22 米。每次挥刀都能发出剑气。',
+    trait: '3 个芯片槽 · 每刀都有剑气 · 弹反范围更大',
     cost: { alloy: 320, cores: 5 },
     hpMul: 0.94, shieldMul: 1.08, spdMul: 1.10, enMul: 1.15, bladeMul: 1.45, dmgMul: 1.0,
     extraMissiles: 0, resistAdd: 0.04, lungeAdd: 22, dodgeSlowDur: 1.55, dodgeDmgBonus: 1.30,
     waveEverySlash: true, moduleSlots: 3,
   },
   seraph: {
-    id: 'seraph', zh: '炽天使 · 轨道截击机架', en: 'SERAPH // INTERCEPTOR',
-    tag: '超音速擦弹特化', cores: { red: 1, blue: 0, yellow: 2 },
-    desc: '终极高机动轨道截击机架！极速 +24%、能量容量 +32%，触发「极限擦弹」时能量与超载回复翻倍！',
-    trait: '3 芯片槽 · 红1/黄2 核心 · 擦弹收益 2.0× · 全域超高速巡航',
+    id: 'seraph', zh: '飞燕 · 轻型', en: 'SERAPH // INTERCEPTOR',
+    tag: '擦弹回能', cores: { red: 1, blue: 0, yellow: 2 },
+    desc: '最高速度提高 24%，能量上限提高 32%。让子弹擦身飞过，能恢复双倍能量。',
+    trait: '3 个芯片槽 · 擦弹回能翻倍 · 齐射增加 1 枚导弹',
     cost: { alloy: 440, cores: 6 },
     hpMul: 0.88, shieldMul: 1.12, spdMul: 1.24, enMul: 1.32, bladeMul: 1.05, dmgMul: 1.08,
     extraMissiles: 1, resistAdd: 0.04, lungeAdd: 12, dodgeSlowDur: 1.35, dodgeDmgBonus: 1.22,
@@ -204,63 +205,63 @@ export const CHASSIS_FRAMES = {
 export const WEAPONS = {
   pulse: {
     id: 'pulse', name: 'ARC // PULSE', zh: '脉冲步枪', element: 'arc',
-    desc: '【电弧】高射速均衡突击步枪，稳定破盾与精准点射谐振信标',
+    desc: '【电弧】射速快，弹道稳，适合点射护盾节点。',
     unlockCost: null, magSize: 36, reserveMax: 324, fireRate: 0.096,
     speed: 220, damage: 1.22, pellets: 1, spread: 0, color: 0x50fcff,
     scale: [0.135, 0.135, 2.0], reload: 0.92, splash: 0,
     hitR: 0.44, homing: 0, proxR: 0, pierce: false,
   },
   scatter: {
-    id: 'scatter', name: 'FLAK // SCATTER', zh: '散射等离子', element: 'solar',
-    desc: '【烈焰】七连近距破盾霰弹，近身瞬叠灼烧与突袭者层数',
+    id: 'scatter', name: 'FLAK // SCATTER', zh: '霰弹枪', element: 'solar',
+    desc: '【火焰】每次打出 7 枚弹丸。靠近再开火，更容易全部命中。',
     unlockCost: { alloy: 140, cores: 2 }, magSize: 12, reserveMax: 120, fireRate: 0.34,
     speed: 185, damage: 0.96, pellets: 7, spread: 0.052, color: 0xffc63a,
     scale: [0.16, 0.16, 1.35], reload: 1.05, splash: 0,
     hitR: 0.56, homing: 0, proxR: 0, pierce: false,
   },
   railgun: {
-    id: 'railgun', name: 'LANCE // RAILGUN', zh: '磁轨狙击炮', element: 'arc',
-    desc: '【电弧】440m/s 直线贯穿电磁炮，弱点暴击与破除谐振信标利器',
+    id: 'railgun', name: 'LANCE // RAILGUN', zh: '磁轨炮', element: 'arc',
+    desc: '【电弧】炮弹飞得快，能贯穿敌人，适合远距离打弱点。',
     unlockCost: { alloy: 240, cores: 4 }, magSize: 5, reserveMax: 40, fireRate: 0.74,
     speed: 440, damage: 6.2, pellets: 1, spread: 0, color: 0xff4694,
     scale: [0.22, 0.22, 4.6], reload: 1.32, splash: 4.5,
     hitR: 0.62, homing: 0, proxR: 0, pierce: true,
   },
   vulcan: {
-    id: 'vulcan', name: 'VULCAN // ROTARY', zh: '旋风加特林', element: 'solar',
-    desc: '【烈焰】六管超高速火神机炮，极速叠满突袭层数并触发烈焰引爆',
+    id: 'vulcan', name: 'VULCAN // ROTARY', zh: '转轮机枪', element: 'solar',
+    desc: '【火焰】射速快，弹匣大。配合突袭套装，连续命中能提高伤害。',
     unlockCost: { alloy: 320, cores: 5 }, magSize: 84, reserveMax: 600, fireRate: 0.052,
     speed: 235, damage: 0.92, pellets: 1, spread: 0.018, color: 0xffc630,
     scale: [0.12, 0.12, 1.7], reload: 1.35, splash: 0,
     hitR: 0.46, homing: 0, proxR: 0, pierce: false,
   },
   solaris: {
-    id: 'solaris', name: 'SOLARIS // BEAM', zh: '阳电子光束炮', element: 'solar',
-    desc: '【烈焰】重型阳电子炮，微弱修正弹道 + 6.8m 灼烧等离子爆轰',
+    id: 'solaris', name: 'SOLARIS // BEAM', zh: '光束炮', element: 'solar',
+    desc: '【火焰】炮弹会稍微追踪目标，爆炸能打到周围 6.8 米内的敌人。',
     unlockCost: { alloy: 520, cores: 8 }, magSize: 6, reserveMax: 48, fireRate: 0.72,
     speed: 275, damage: 4.2, pellets: 1, spread: 0, color: 0x62fff4,
     scale: [0.28, 0.28, 3.2], reload: 1.42, splash: 6.8,
     hitR: 0.78, homing: 0.35, proxR: 0.8, pierce: false,
   },
   singularity: {
-    id: 'singularity', name: 'SINGULARITY // GRAV', zh: '奇点重力炮', element: 'void',
-    desc: '【虚空】重型重力奇点炮，16m 牵引轻型敌机并施加虚空易伤与坍缩冲击',
+    id: 'singularity', name: 'SINGULARITY // GRAV', zh: '重力炮', element: 'void',
+    desc: '【削弱】把 16 米内的轻型敌机吸到一起，削弱它们后引发爆炸。',
     unlockCost: { alloy: 680, cores: 10 }, magSize: 4, reserveMax: 32, fireRate: 1.15,
     speed: 215, damage: 3.8, pellets: 1, spread: 0, color: 0xb85cff,
     scale: [0.32, 0.32, 3.4], reload: 1.55, splash: 11.0, vortex: true,
     hitR: 0.85, homing: 0.55, proxR: 1.0, pierce: false,
   },
   burst_rifle: {
-    id: 'burst_rifle', name: 'TEMPEST // 3-BURST', zh: '疾风三连脉冲枪', element: 'arc',
-    desc: '【电弧】285m/s 极低散布三连点射步枪，纯手动中远距精准点杀巨舰弱点核心！',
+    id: 'burst_rifle', name: 'TEMPEST // 3-BURST', zh: '三连发步枪', element: 'arc',
+    desc: '【电弧】每次连射 3 发，弹道集中，适合瞄准远处的弱点。',
     unlockCost: { alloy: 280, cores: 4 }, magSize: 30, reserveMax: 270, fireRate: 0.28,
     speed: 285, damage: 0.92, pellets: 3, spread: 0.008, color: 0x3ef4ff,
     scale: [0.125, 0.125, 2.3], reload: 0.98, splash: 0,
     hitR: 0.44, homing: 0, proxR: 0, pierce: false,
   },
   gauss_cannon: {
-    id: 'gauss_cannon', name: 'AEGIS // GAUSS', zh: '重型高斯穿甲炮', element: 'void',
-    desc: '【虚空】520m/s 超高速纯动能穿甲狙击炮，零溅射零自瞄，命中弱点核心毁天灭地！',
+    id: 'gauss_cannon', name: 'AEGIS // GAUSS', zh: '穿甲炮', element: 'void',
+    desc: '【削弱】炮弹速度达每秒 520 米，能贯穿敌人。没有追踪或爆炸效果，瞄准弱点再开火。',
     unlockCost: { alloy: 460, cores: 7 }, magSize: 5, reserveMax: 40, fireRate: 0.88,
     speed: 520, damage: 7.4, pellets: 1, spread: 0, color: 0xd874ff,
     scale: [0.20, 0.20, 5.2], reload: 1.42, splash: 0,
@@ -270,279 +271,279 @@ export const WEAPONS = {
 
 export const CORE_MODULES = [
   {
-    id: 'deadeye', zh: '死眼弱点模组', en: 'DEADEYE OPTICS', brand: 'striker', core: 'red',
-    desc: '【突袭者·红】锁定视野更宽广，对精英/巨像与首领弱点伤害 +30%，暴击率 +12%',
+    id: 'deadeye', zh: '精准瞄准', en: 'DEADEYE OPTICS', brand: 'striker', core: 'red',
+    desc: '【突袭·红】锁定范围更宽，对精英和首领的伤害 +30%，暴击率 +12%。',
     cost: { alloy: 200, cores: 2 },
   },
   {
-    id: 'breaker_core', zh: '破甲崩解核', en: 'ACS BREAKER CORE', brand: 'striker', core: 'red',
-    desc: '【突袭者·红】ACS 失衡积累 +45%，对破盾/失衡与输出窗口目标暴伤 +35%',
+    id: 'breaker_core', zh: '快速失衡', en: 'ACS BREAKER CORE', brand: 'striker', core: 'red',
+    desc: '【突袭·红】失衡值积累加快 45%。对失衡敌人的伤害从 1.3 倍升至 1.55 倍。',
     cost: { alloy: 240, cores: 3 },
   },
   {
-    id: 'salvo', zh: '多目标火控阵列', en: 'SALVO MATRIX', brand: 'striker', core: 'red',
-    desc: '【突袭者·红】肩部导弹齐射增至 5 发，冷却缩短至 7.0 秒，暴击伤害 +18%',
+    id: 'salvo', zh: '导弹齐射', en: 'SALVO MATRIX', brand: 'striker', core: 'red',
+    desc: '【突袭·红】基础齐射增至 5 发，基础冷却缩短至 7 秒。暴击伤害 +18%。',
     cost: { alloy: 180, cores: 2 },
   },
   {
-    id: 'vampire', zh: '吸血共振核', en: 'VAMPIRE SIPHON', brand: 'bulwark', core: 'blue',
-    desc: '【圣盾·蓝】每次击坠恢复 +160 耐久与 +30 推进能，护盾上限 +12%',
+    id: 'vampire', zh: '击杀修复', en: 'VAMPIRE SIPHON', brand: 'bulwark', core: 'blue',
+    desc: '【防护·蓝】护盾上限 +12%。每次击杀恢复 160 耐久和 30 能量。',
     cost: { alloy: 160, cores: 2 },
   },
   {
-    id: 'parry', zh: '弹反超频器', en: 'AEGIS REFLECTOR', brand: 'bulwark', core: 'blue',
-    desc: '【圣盾·蓝】光刃弹反判定扩大 1.8 倍，弹回敌弹造成 360% 追踪反伤',
+    id: 'parry', zh: '强化弹反', en: 'AEGIS REFLECTOR', brand: 'bulwark', core: 'blue',
+    desc: '【防护·蓝】扩大光刃弹反范围，反弹的子弹会追踪敌人，造成 3.6 倍伤害。',
     cost: { alloy: 180, cores: 2 },
   },
   {
-    id: 'loot_magnet', zh: '磁力回收核心', en: 'SALVAGE MAGNET', brand: 'bulwark', core: 'blue',
-    desc: '【圣盾·蓝】战利品磁吸 +60m、收益 +30%，每次击坠立回 +75 能量蓝盾',
+    id: 'loot_magnet', zh: '自动回收', en: 'SALVAGE MAGNET', brand: 'bulwark', core: 'blue',
+    desc: '【防护·蓝】回收范围扩大到 95 米，合金收入 +30%。每次击杀恢复 75 护盾。',
     cost: { alloy: 180, cores: 2 },
   },
   {
-    id: 'capacitor', zh: '惯性超载电容', en: 'AERO CAPACITOR', brand: 'arc_proto', core: 'yellow',
-    desc: '【电弧·黄】推进蓄能后下一次光刃释放 26m EMP 震荡波，瞬间破盾清弹',
+    id: 'capacitor', zh: '蓄力冲击', en: 'AERO CAPACITOR', brand: 'arc_proto', core: 'yellow',
+    desc: '【电弧·黄】加速飞行时蓄力。蓄力后挥刀，冲击波能击破 26 米内敌人的护盾。',
     cost: { alloy: 200, cores: 2 },
   },
   {
-    id: 'wing_sync', zh: '僚机共振链接', en: 'FALCON DATALINK', brand: 'arc_proto', core: 'yellow',
-    desc: '【电弧·黄】AI 僚机火力 +80%，[Z] 协同齐射与护盾维修冷却减半',
+    id: 'wing_sync', zh: '僚机强化', en: 'FALCON DATALINK', brand: 'arc_proto', core: 'yellow',
+    desc: '【电弧·黄】影隼的伤害提高 80%，[Z] 齐射的基础冷却缩短至 7.5 秒。',
     cost: { alloy: 220, cores: 3 },
   },
   {
-    id: 'overclock', zh: '破空极速超频', en: 'AETHER OVERCLOCK', brand: 'arc_proto', core: 'yellow',
-    desc: '【电弧·黄】[V] 破空超载充能 +50%，持续延长至 14 秒，技能伤害 +20%',
+    id: 'overclock', zh: '超载强化', en: 'AETHER OVERCLOCK', brand: 'arc_proto', core: 'yellow',
+    desc: '【电弧·黄】超载充能加快 50%，持续时间延长至 14 秒。技能伤害 +20%。',
     cost: { alloy: 240, cores: 3 },
   },
   {
-    id: 'vortex_core', zh: '引力超频核', en: 'SINGULARITY CORE', brand: 'ronin', core: 'red',
-    desc: '【修罗·紫】三段终结斩或剑锋弹反生成微型黑洞强力聚怪坍缩',
+    id: 'vortex_core', zh: '引力漩涡', en: 'SINGULARITY CORE', brand: 'ronin', core: 'red',
+    desc: '【反击·紫】挥出第三刀或挡下近战突袭时，漩涡会吸引附近的轻型敌机。',
     cost: { alloy: 260, cores: 3 },
   },
   {
-    id: 'counter_blade', zh: '修罗反击矩阵', en: 'RONIN COUNTER', brand: 'ronin', core: 'red',
-    desc: '【修罗·紫】极限闪避与弹反立回 +180 蓝盾、缩减 4 秒僚机冷却并高额反击',
+    id: 'counter_blade', zh: '闪避反击', en: 'RONIN COUNTER', brand: 'ronin', core: 'red',
+    desc: '【反击·紫】极限闪避或挡下近战突袭时恢复 180 护盾，僚机冷却缩短 4 秒。',
     cost: { alloy: 240, cores: 3 },
   },
   {
-    id: 'survey', zh: '晶脉增幅仪', en: 'SURVEY AMPLIFIER', brand: 'ronin', core: 'yellow',
-    desc: '【修罗·紫】合金收益 +40%、扫描半径 +45%，扫描标记额外叠加暴击率 +15%',
+    id: 'survey', zh: '资源扫描', en: 'SURVEY AMPLIFIER', brand: 'ronin', core: 'yellow',
+    desc: '【反击·紫】合金收入 +40%，扫描半径 +45%。扫描标记期间暴击率 +15%。',
     cost: { alloy: 150, cores: 1 },
   },
 ]
 
 export const LIVERIES = [
-  { id: 0, name: '炽红原型', en: 'CRIMSON PROTOTYPE', swatch: '#d01c32', cost: null },
-  { id: 1, name: '极光苍蓝', en: 'AURORA COBALT', swatch: '#248ff0', cost: { alloy: 120 } },
-  { id: 2, name: '沙漠金蜂', en: 'WASP AMBER', swatch: '#f5b82e', cost: { alloy: 160 } },
-  { id: 3, name: '暗夜黑曜', en: 'OBSIDIAN STEALTH', swatch: '#343b50', cost: { alloy: 200, cores: 2 } },
-  { id: 4, name: '樱华女武神', en: 'SAKURA VALKYRIE', swatch: '#f275a8', cost: { alloy: 260, cores: 3 } },
-  { id: 5, name: '苍穹王牌', en: 'TITANIUM ACE', swatch: '#ebe6da', cost: { alloy: 340, cores: 4 } },
-  { id: 6, name: '紫电幻影', en: 'PHANTOM VIOLET', swatch: '#7a3eff', cost: { alloy: 380, cores: 5 } },
-  { id: 7, name: '炽金帝皇', en: 'SOLARIS EMPEROR', swatch: '#e8a818', cost: { alloy: 460, cores: 6 } },
+  { id: 0, name: '经典红', en: 'CRIMSON PROTOTYPE', swatch: '#d01c32', cost: null },
+  { id: 1, name: '极光蓝', en: 'AURORA COBALT', swatch: '#248ff0', cost: { alloy: 120 } },
+  { id: 2, name: '沙漠黄', en: 'WASP AMBER', swatch: '#f5b82e', cost: { alloy: 160 } },
+  { id: 3, name: '夜空黑', en: 'OBSIDIAN STEALTH', swatch: '#343b50', cost: { alloy: 200, cores: 2 } },
+  { id: 4, name: '樱花粉', en: 'SAKURA VALKYRIE', swatch: '#f275a8', cost: { alloy: 260, cores: 3 } },
+  { id: 5, name: '天空白', en: 'TITANIUM ACE', swatch: '#ebe6da', cost: { alloy: 340, cores: 4 } },
+  { id: 6, name: '闪电紫', en: 'PHANTOM VIOLET', swatch: '#7a3eff', cost: { alloy: 380, cores: 5 } },
+  { id: 7, name: '烈日金', en: 'SOLARIS EMPEROR', swatch: '#e8a818', cost: { alloy: 460, cores: 6 } },
 ]
 
 export const UPGRADE_DEFS = [
   {
-    key: 'thruster', zh: '推进核心', en: 'THRUSTER CORE', max: 5,
+    key: 'thruster', zh: '推进器', en: 'THRUSTER CORE', max: 5,
     costs: [{ alloy: 60, cores: 0 }, { alloy: 140, cores: 1 }, { alloy: 250, cores: 3 }, { alloy: 390, cores: 5 }, { alloy: 580, cores: 7 }],
     tiers: [
-      '极速 68 m/s · 能量 105',
-      '极速 78 m/s · 能量 145 · 爬升能耗降低',
-      '极速 90 m/s · 能量 195 · 疾速拉升',
-      '极速 104 m/s · 能量 255 · 超音速巡航',
-      '极速 118 m/s · 能量 325 · 破空极速域',
-      '极速 134 m/s · 能量 410 · 苍穹音障大师',
+      '最高速度 68 米/秒 · 能量 105',
+      '最高速度 78 米/秒 · 能量 145',
+      '最高速度 90 米/秒 · 能量 195',
+      '最高速度 104 米/秒 · 能量 255',
+      '最高速度 118 米/秒 · 能量 325',
+      '最高速度 134 米/秒 · 能量 410',
     ],
   },
   {
-    key: 'armor', zh: '装甲框架', en: 'ARMOR FRAME', max: 5,
+    key: 'armor', zh: '装甲', en: 'ARMOR FRAME', max: 5,
     costs: [{ alloy: 60, cores: 0 }, { alloy: 135, cores: 1 }, { alloy: 240, cores: 2 }, { alloy: 380, cores: 4 }, { alloy: 560, cores: 7 }],
     tiers: [
-      '耐久 1400 · 蓝盾 360',
-      '耐久 1850 · 蓝盾 500 · 减伤 +10%',
-      '耐久 2400 · 蓝盾 680 · 减伤 +20%',
-      '耐久 3100 · 蓝盾 900 · 减伤 +30%',
-      '耐久 3950 · 蓝盾 1160 · 减伤 +40% · 缓修',
-      '耐久 4900 · 蓝盾 1480 · 减伤 +48% · 纳米再生',
+      '基础耐久 1120 · 护盾 260',
+      '基础耐久 1450 · 护盾 360 · 减伤 10%',
+      '基础耐久 1850 · 护盾 480 · 减伤 20%',
+      '基础耐久 2350 · 护盾 620 · 减伤 30%',
+      '基础耐久 2950 · 护盾 790 · 减伤 40% · 自动修复',
+      '基础耐久 3600 · 护盾 980 · 减伤 48% · 加快修复',
     ],
   },
   {
-    key: 'weapon', zh: '火控增幅', en: 'FIRE CONTROL', max: 5,
+    key: 'weapon', zh: '枪炮', en: 'FIRE CONTROL', max: 5,
     costs: [{ alloy: 75, cores: 1 }, { alloy: 160, cores: 2 }, { alloy: 270, cores: 3 }, { alloy: 420, cores: 5 }, { alloy: 620, cores: 8 }],
     tiers: [
-      '全枪伤害 100% · 标准弹容',
-      '全枪伤害 125% · 弹容 +25%',
-      '全枪伤害 155% · 弹容 +50%',
-      '全枪伤害 190% · 极速换弹',
-      '全枪伤害 235% · 弹容 +100% · 超载火控',
-      '全枪伤害 290% · 弹容 +135% · 终焉火控',
+      '枪炮伤害 100% · 标准弹量',
+      '枪炮伤害 125% · 弹量 +25%',
+      '枪炮伤害 155% · 弹量 +50%',
+      '枪炮伤害 190% · 弹量 +75%',
+      '枪炮伤害 235% · 弹量 +100%',
+      '枪炮伤害 290% · 弹量 +135%',
     ],
   },
   {
-    key: 'melee', zh: '相位光刃', en: 'PHASE BLADE', max: 5,
+    key: 'melee', zh: '光刃', en: 'PHASE BLADE', max: 5,
     costs: [{ alloy: 70, cores: 1 }, { alloy: 155, cores: 2 }, { alloy: 265, cores: 3 }, { alloy: 400, cores: 5 }, { alloy: 590, cores: 7 }],
     tiers: [
-      '斩击 8 伤 · 磁吸突斩 52m',
-      '斩击 12 伤 · 突斩 62m · 击杀回能 +25',
-      '斩击 17 伤 · 突斩 74m · 击杀回血 +85',
-      '斩击 23 伤 · 突斩 86m · 击杀回血 +160',
-      '斩击 32 伤 · 突斩 98m · 破空剑气增幅',
-      '斩击 44 伤 · 突斩 112m · 苍穹剑圣终极刃',
+      '伤害 8 · 突进 52 米 · 近战击杀恢复 18 能量',
+      '伤害 12 · 突进 62 米 · 近战击杀恢复 45 耐久',
+      '伤害 17 · 突进 74 米 · 近战击杀恢复 85 耐久',
+      '伤害 23 · 突进 86 米 · 击杀恢复 160 耐久',
+      '伤害 32 · 突进 98 米 · 击杀恢复 230 耐久',
+      '伤害 44 · 突进 112 米 · 击杀恢复 320 耐久',
     ],
   },
   {
-    key: 'scanner', zh: '战术扫描仪', en: 'TACTICAL SCANNER', max: 5,
+    key: 'scanner', zh: '扫描仪', en: 'TACTICAL SCANNER', max: 5,
     costs: [{ alloy: 55, cores: 0 }, { alloy: 125, cores: 1 }, { alloy: 220, cores: 2 }, { alloy: 340, cores: 4 }, { alloy: 500, cores: 6 }],
     tiers: [
-      '扫描半径 280m · 标记 10s',
-      '扫描半径 420m · 标记 14s · 透视遗迹',
-      '扫描半径 580m · 标记 18s · 标记增伤 +18%',
-      '扫描半径 780m · 标记 25s · 标记增伤 +32%',
-      '扫描半径 1050m · 标记 32s · 标记增伤 +46%',
-      '扫描半径 1400m · 标记 40s · 标记增伤 +62%',
+      '半径 280 米 · 标记 10 秒',
+      '半径 420 米 · 标记 14 秒 · 伤害 +4%',
+      '半径 580 米 · 标记 18 秒 · 伤害 +8%',
+      '半径 780 米 · 标记 25 秒 · 伤害 +13%',
+      '半径 1050 米 · 标记 32 秒 · 伤害 +18%',
+      '半径 1400 米 · 标记 40 秒 · 伤害 +24%',
     ],
   },
   {
-    key: 'wingman', zh: '僚机「影隼-02」', en: 'AI WINGMAN UNIT', max: 5,
+    key: 'wingman', zh: '僚机「影隼」', en: 'AI WINGMAN UNIT', max: 5,
     costs: [{ alloy: 95, cores: 1 }, { alloy: 190, cores: 2 }, { alloy: 310, cores: 3 }, { alloy: 450, cores: 5 }, { alloy: 640, cores: 8 }],
     tiers: [
-      '伴飞点射 · [Z] 4发导弹 + 回血 240',
-      '双联强化 · [Z] 6发导弹 + 回血 380',
-      '穿甲连射 · [Z] 8发导弹 + 回血 540',
-      '王牌猎杀 · [Z] 10发导弹 + 回血 740',
-      '女武神协议 · [Z] 12发导弹 + 全盾满充',
-      '终极双星 · [Z] 16发齐射 + 全盾满充回血',
+      '[Z] 齐射 4 枚导弹 · 恢复 240 耐久',
+      '[Z] 齐射 6 枚导弹 · 恢复 380 耐久',
+      '[Z] 齐射 8 枚导弹 · 恢复 540 耐久',
+      '[Z] 齐射 10 枚导弹 · 恢复 740 耐久',
+      '[Z] 齐射 12 枚导弹 · 恢复 980 耐久',
+      '[Z] 齐射 16 枚导弹 · 恢复 1300 耐久',
     ],
   },
 ]
 
 export const CHAPTERS = [
   {
-    id: 1, act: 1, code: 'OP 01 · 静默频率', zh: '断谷初临 · 零号残响', en: 'OPERATION SILENT FREQUENCY',
+    id: 1, act: 1, code: '第 1 章 · 求救信号', zh: '断谷水坝', en: 'OPERATION SILENT FREQUENCY',
     region: 'canyon', relay: 'relay_canyon', subBoss: 'sub_canyon',
-    desc: '苍穹号迫降断谷外海，全境被「天幕协议」锁死。诺亚破译出三年前失踪 0 号机的求救频率，需骇入断谷中继塔并击败巡逻统帅「断谷铁隼」。',
-    mechanic: '【机制破局】中继塔半血后贴近 [F] 电磁骇入直接过载引爆；首领 60% 血开启免疫相位盾，击碎 2 枚环绕「谐振信标」即触发 5.5 秒 1.85× 输出窗口！',
-    recommendBuild: '电弧破盾 + 脉冲/磁轨精准点射',
+    desc: '苍穹号迫降在断谷外海。封锁区里有人用你的代号求救。摧毁山脊上的中继塔，击落断谷重甲机，查清是谁在呼救。',
+    mechanic: '塔的耐久剩一半时，打掉两个金色护盾节点，或飞到 28 米内按 [F]，留在塔边等它引爆。重甲机开盾后也要先打两个节点。',
+    recommendBuild: '脉冲步枪',
     commsRelay: [
-      { who: 'noah',   text: '「已截获断谷黑匣子残片……指挥官，信号签名竟与您机体的神经密钥同源！」' },
-      { who: 'lujin',  text: '「……苍穹号居然又把“零号机”捞起来了？替我问候林岚，断谷的天空已经归我接管。」' },
+      { who: 'noah',   knock: true, text: '「零号，这是你三年前的求救录音。听，有人在敲舱门。两短一长。」' },
+      { who: 'lujin',  text: '「零号？你还活着……别往前飞。再靠近，防空网就会朝你开火。」' },
     ],
     commsClear: [
-      { who: 'linlan', text: '「陆烬还活着？！三年前的叛逃王牌居然成了天幕封锁网的执行者……破空-01，立刻追查东湾沉没船坞的加密节点！」' },
+      { who: 'linlan', text: '「陆烬？他还活着！三年前他叛逃那天，你也失踪了。去旧船坞找找当年的黑匣子。」' },
     ],
   },
   {
-    id: 2, act: 1, code: 'OP 02 · 沉船黑匣', zh: '东湾孤影 · 清洗真相', en: 'OPERATION SUNKEN BLACKBOX',
+    id: 2, act: 1, code: '第 2 章 · 沉船的秘密', zh: '旧船坞', en: 'OPERATION SUNKEN BLACKBOX',
     region: 'shipyard', relay: 'relay_shipyard', subBoss: 'sub_shipyard',
-    desc: '循陆烬留下的加密频段突入东峡湾沉没船坞，打捞旧轨道舰队残骸黑匣子，揭开三年前“天幕清洗”的真正幕后指令。',
-    mechanic: '【机制破局】优先击毁光幕支援机切断减伤连线；旗舰「深海利维坦」免疫期摧毁 2 枚谐振信标进入超频输出阶段。',
-    recommendBuild: '突袭者烈焰流 / 散射破盾',
+    desc: '陆烬被通缉了三年，却冒险出声警告你。摧毁旧船坞的中继塔，读取沉船记录，击沉船坞巡洋舰。',
+    mechanic: '先击落用蓝光保护巡洋舰的支援机。巡洋舰开盾后，打掉两个护盾节点，接下来 5.6 秒伤害提高 85%。',
+    recommendBuild: '霰弹枪 + 突袭套装',
     commsRelay: [
-      { who: 'noah',   text: '「黑匣子破译完成：三年前并非轨道守卫者失控——而是财团高轨委员会下令销毁断谷生态库，陆烬违抗军令强行锁死了封锁网！」' },
-      { who: 'lujin',  text: '「总算有人看懂了日志。只要天幕不降，外海财团舰队就别想踏进断谷半步。」' },
+      { who: 'noah',   text: '「找到财团的命令了。他们要炸掉断谷的种子库。陆烬违抗命令，开了防空网。」' },
+      { who: 'lujin',  text: '「那是谷里最后一批种子。只要防空网还在，财团的轰炸机就进不来。」' },
     ],
     commsClear: [
-      { who: 'linlan', text: '「无论他当年有什么理由，封锁网正在窒息整个自由域。向西转向晶簇矿坑，切断它的晶核供能脉！」' },
+      { who: 'linlan', text: '「可送药的船也进不来。医院只剩一天的药了。零号，去西边的水晶矿坑断电！」' },
     ],
   },
   {
-    id: 3, act: 1, code: 'OP 03 · 晶脉惊雷', zh: '晶簇矿坑 · 裂谷攻城', en: 'OPERATION CALDERA CORE',
+    id: 3, act: 1, code: '第 3 章 · 谁在开火', zh: '水晶矿坑', en: 'OPERATION CALDERA CORE',
     region: 'quarry', relay: 'relay_quarry', subBoss: 'sub_quarry',
-    desc: '西侧火山矿坑正将高纯度晶核泵送至北境巨坝，击破矿坑中继节点并摧毁重装攻城舰「晶核暴君」。',
-    mechanic: '【机制破局】利用矿坑山体掩体规避迫击炮轰击，趁重炮装填间隙击碎谐振信标并倾泻高爆伤害！',
-    recommendBuild: '苍白幽灵狙击流 / 阳电子光束',
+    desc: '矿坑用晶核给北部大坝供电。摧毁坑底的中继塔，击沉矿坑攻城舰，给运药船开条路。',
+    mechanic: '借山壁躲开炮火。等攻城舰打完一轮，飞出去击碎两个护盾节点，再瞄准舰体开火。',
+    recommendBuild: '磁轨炮 + 精准回弹',
     commsRelay: [
-      { who: 'noah',   text: '「警告！我在矿坑晶脉回传代码里检测到非人类协议——某种来自北境坠毁星环的寄生 AI 正在吞噬天幕防卫网！」' },
-      { who: 'lujin',  text: '「不可能……我的加密密钥绝不会漏！除非……北境大坝的守卫者核心已经被改写了？！」' },
+      { who: 'noah',   text: '「运药船在挨打！开火命令来自北边坠毁的空间站。那里的电脑接管了大坝守卫！」' },
+      { who: 'lujin',  text: '「我明明给那艘船放了行……等等，防空网把我的飞机也列成了敌机！」' },
     ],
     commsClear: [
-      { who: 'linlan', text: '「局势失控了！只剩 104m 凌风天桥的最后一座内湾上行塔，必须立刻登顶夺回高空制权！」' },
+      { who: 'linlan', text: '「运药船躲进了山洞，暂时安全。风车山的塔在跟空间站联络，去听听它在说什么。」' },
     ],
   },
   {
-    id: 4, act: 1, code: 'OP 04 · 凌风截听', zh: '凌风天桥 · 云端决战', en: 'OPERATION WINDSPIRE UPLINK',
+    id: 4, act: 1, code: '第 4 章 · 山顶的回信', zh: '风车山', en: 'OPERATION WINDSPIRE UPLINK',
     region: 'skyline', relay: 'relay_skyline', subBoss: 'sub_skyline',
-    desc: '借崖底热风柱直上 104m 凌风古脊天桥，切断寄生 AI 向轨道残环发出的唤醒信号，迎战高空巡洋舰「苍穹鹰眼」！',
-    mechanic: '【机制破局】高空空战切勿盲目追杂兵，利用风柱瞬升俯冲点杀 3 枚谐振信标，瘫痪巡洋舰护盾一举击沉！',
-    recommendBuild: '电弧技师雷暴流 / 疾风猎隼',
+    desc: '大坝守卫连陆烬也不放过。借上升气流飞到山顶吊桥，摧毁中继塔，击沉山顶重炮舰。',
+    mechanic: '重炮舰开盾时会出现三个护盾节点。边绕飞边逐个击破，别停在原地瞄准。',
+    recommendBuild: '猎隼 + 电弧套装',
     commsRelay: [
-      { who: 'lujin',  text: '「林岚、零号……我错了。天幕不是在保护断谷，它在替星环残骸里的“母皇”筑巢！我已解除北境巨坝外环权限，去拆了守卫者！」' },
+      { who: 'lujin',  text: '「这三年，我送去修大坝的钢材，全被空间站拿去造无人机了。零号，我来给你开路。」' },
     ],
     commsClear: [
-      { who: 'noah',   text: '「内湾四座中继塔全部净化！北境巨坝能源屏障归零——但寄生信号已全部汇入“轨道守卫者”主核！」' },
+      { who: 'noah',   text: '「大坝守卫只听空间站的命令。摧毁内湾四座中继塔，就能解除它的护盾。」' },
     ],
   },
   {
-    id: 5, act: 1, code: 'OP 05 · 天幕坠落', zh: '北境巨坝 · RAID 首领战', en: 'RAID: CITADEL RECKONING',
+    id: 5, act: 1, code: '第 5 章 · 打开航道', zh: '北部大坝', en: 'RAID: CITADEL RECKONING',
     region: 'citadel', relay: null, subBoss: null,
-    desc: '【第一幕终战】突入北境水电巨坝，在陆烬远程解码协助下迎战三阶段巨像「轨道守卫者」，粉碎寄生防线、开启外域远征！',
-    mechanic: '【RAID 三阶段】65% 与 30% 血量展开免疫盾 + 3 枚谐振水晶，全部击碎触发 6 秒 2.0× 核心熔毁输出窗口；借巨坝桥墩躲避轨道扫射！',
-    recommendBuild: '双枪切枪 / 满配 3件套 + 异域核心',
+    desc: '运药船还藏在山洞里。陆烬答应帮你关掉防空网。摧毁内湾四座中继塔，飞往北部大坝，击败大坝守卫。',
+    mechanic: '守卫剩 65% 和 30% 耐久时会开盾。每次打碎三个护盾节点后，都有 6.2 秒能造成双倍伤害。',
+    recommendBuild: '磁轨炮 + 转轮机枪',
     commsRelay: [],
     commsClear: [
-      { who: 'lujin',  text: '「干得漂亮，搭档。这只是外围哨兵——真正的母体藏在东海巨舰墓场、黑曜火山与北境轨降裂谷深处。停火结盟吧，我们一起终结它！」' },
+      { who: 'lujin',  text: '「运药船过去了！等等……东海有十几艘船同时求救。零号，我跟你一起去。」' },
     ],
   },
   {
-    id: 6, act: 2, code: 'OP 06 · 巨舰墓场', zh: '第二幕 · 东海残骸旗舰', en: 'ACT II: ARCHIPELAGO DREADNOUGHT',
+    id: 6, act: 2, code: '第 6 章 · 空船求救', zh: '东海沉船区', en: 'ACT II: ARCHIPELAGO DREADNOUGHT',
     region: 'archipelago', relay: 'relay_archipelago', subBoss: 'sub_archipelago',
-    desc: '【第二幕·外域远征】与陆烬联手东进巨舰墓场，净化海湾寄生中继并击沉失控无畏旗舰「深渊无畏」。',
-    mechanic: '【LV.4 外域机制】敌军全员高韧性护盾，务必配齐电弧/虚空套装并利用谐振窗口爆发秒杀！',
-    recommendBuild: '电弧协议 3件 + 雷神之锤',
+    desc: '求救信号越来越近，海上却只有生锈的残骸。摧毁中继塔，查出信号来源，再击沉东海巡洋舰。',
+    mechanic: '绕到巡洋舰侧面躲开舰头的光束。打碎三个护盾节点后，集中火力打它的反应堆。',
+    recommendBuild: '电弧套装 + 闪电导弹',
     commsRelay: [
-      { who: 'noah',   text: '「东海残骸舰的广播已截断，母皇的信号源正在向西侧黑曜断崖收缩！」' },
+      { who: 'noah',   knock: true, text: '「十几艘船，录音里却都有那三声敲门声。空间站在重放你的求救录音！」' },
     ],
     commsClear: [
-      { who: 'linlan', text: '「东海防线肃清！全舰补给就绪，下一站：西侧黑曜火山断崖！」' },
+      { who: 'linlan', text: '「中计了！无人机趁我们离开，直奔种子库去了。快去西部断崖，切断它们的电源！」' },
     ],
   },
   {
-    id: 7, act: 2, code: 'OP 07 · 黑曜断崖', zh: '第二幕 · 熔岩攻城巨像', en: 'ACT II: OBSIDIAN FURNACE',
+    id: 7, act: 2, code: '第 7 章 · 保住种子库', zh: '西部断崖', en: 'ACT II: OBSIDIAN FURNACE',
     region: 'badlands', relay: 'relay_badlands', subBoss: 'sub_badlands',
-    desc: '【第二幕·外域远征】攀升至西侧黑曜火山高原，摧毁地热增幅塔并击破重装攻城巨像「黑曜炎魔」。',
-    mechanic: '【LV.4 外域机制】高空热流掩护下优先破除 3 枚谐振信标，利用虚空易伤 + 突袭叠层在单轮窗口内重创首领！',
-    recommendBuild: '突袭者 3件 + 太阳神之冠',
+    desc: '无人机群已经飞过断谷。沿雷达站向上飞，摧毁中继塔，切断备用电源，再击沉断崖攻城舰。',
+    mechanic: '攻城舰扫射时向侧面加速。打掉三个护盾节点，按 [V] 开启超载，趁它失去保护时猛攻。',
+    recommendBuild: '突袭套装 + 爆破弹匣',
     commsRelay: [
-      { who: 'lujin',  text: '「火山地热堆芯离线了！母皇失去了最后的备用能源，只剩北境冰峡的坠毁星环！」' },
+      { who: 'lujin',  text: '「断电了！无人机掉在种子库门前……零号，三年前敲你舱门的人，是我。」' },
     ],
     commsClear: [
-      { who: 'noah',   text: '「通往北境轨降裂谷的最终航道已开启，所有真相都在冰峡星环尽头！」' },
+      { who: 'noah',   text: '「北部大裂谷传来一份救生舱记录。乘客是一对双胞胎。弹射时，舱里却只有你一个人。」' },
     ],
   },
   {
-    id: 8, act: 2, code: 'OP 08 · 星环回响', zh: '第二幕终章 · 轨降母皇', en: 'ACT II FINALE: RING SOVEREIGN',
+    id: 8, act: 2, code: '第 8 章 · 两短一长', zh: '北部大裂谷', en: 'ACT II FINALE: RING SOVEREIGN',
     region: 'trench', relay: 'relay_trench', subBoss: 'sub_trench',
-    desc: '【第二幕·终章】直飞北境冰峡坠毁星环，揭开零号与陆烬的双子渊源，彻底歼灭幕后主宰「星环母皇」！',
-    mechanic: '【终局机制】母皇兼具双轮谐振相位盾与高能轨道扫射，善用异域核心特效与 3件套连锁爆发完成终极讨伐！',
-    recommendBuild: '全满毕业 3件套 + 异域核心',
+    desc: '三年前，救生舱从这里弹出。飞进空间站残骸，摧毁中继塔和裂谷母舰，让防空网彻底停机。',
+    mechanic: '母舰会不断放出无人机。打碎三个护盾节点后，按 [Z] 呼叫影隼齐射，瞄准母舰的反应堆开火。',
+    recommendBuild: '重力炮 + 电弧套装',
     commsRelay: [
-      { who: 'lujin',  text: '「零号……三年前我把你弹射出星环救生舱，自己留下来锁死了天幕。今天，由我们兄弟俩亲手画上句号！」' },
+      { who: 'lujin',  text: '「弟弟，我把你送走，留下来启动防空网。还记得两短一长吗？小时候喊你回家，我就这么敲。」' },
     ],
     commsClear: [
-      { who: 'linlan', text: '「星环母皇彻底沉默！天幕协议解除——整片苍穹自由域，正式归还给人类了！向你致敬，破空-01！」' },
+      { who: 'linlan', knock: true, text: '「防空网关了。零号，刚才有人敲了敲舰桥的门。两短一长。你哥问，能去甲板接你吗？」' },
     ],
   },
 ]
 
 export const PILOT_RANKS = [
-  { rank: 1,  xp: 0,     zh: '见习机师', en: 'ROOKIE PILOT',      bonus: 0.00, hpBonus: 0.00 },
-  { rank: 2,  xp: 220,   zh: '断谷游侠', en: 'CANYON RANGER',     bonus: 0.05, hpBonus: 0.03 },
-  { rank: 3,  xp: 560,   zh: '峡湾先锋', en: 'FJORD VANGUARD',    bonus: 0.10, hpBonus: 0.06 },
-  { rank: 4,  xp: 1050,  zh: '苍穹王牌', en: 'SKYARK ACE',        bonus: 0.15, hpBonus: 0.09 },
-  { rank: 5,  xp: 1750,  zh: '破空战神', en: 'TEMPEST VALKYRIE',  bonus: 0.20, hpBonus: 0.12 },
-  { rank: 6,  xp: 2650,  zh: '外域远征官', en: 'FRONTIER CAPTAIN', bonus: 0.25, hpBonus: 0.15 },
-  { rank: 7,  xp: 3800,  zh: '赤红彗星', en: 'CRIMSON COMET',     bonus: 0.30, hpBonus: 0.18 },
-  { rank: 8,  xp: 5200,  zh: '星环猎手', en: 'RINGSLAYER ACE',    bonus: 0.35, hpBonus: 0.21 },
-  { rank: 9,  xp: 7000,  zh: '传说机师', en: 'LEGENDARY ACE',     bonus: 0.40, hpBonus: 0.24 },
-  { rank: 10, xp: 9400,  zh: '苍穹主宰', en: 'SKYARK SOVEREIGN',  bonus: 0.46, hpBonus: 0.28 },
+  { rank: 1,  xp: 0,     zh: '见习飞行员', en: 'ROOKIE PILOT',      bonus: 0.00, hpBonus: 0.00 },
+  { rank: 2,  xp: 220,   zh: '初级飞行员', en: 'CANYON RANGER',     bonus: 0.05, hpBonus: 0.03 },
+  { rank: 3,  xp: 560,   zh: '正式飞行员', en: 'FJORD VANGUARD',    bonus: 0.10, hpBonus: 0.06 },
+  { rank: 4,  xp: 1050,  zh: '资深飞行员', en: 'SKYARK ACE',        bonus: 0.15, hpBonus: 0.09 },
+  { rank: 5,  xp: 1750,  zh: '飞行教官', en: 'TEMPEST VALKYRIE',  bonus: 0.20, hpBonus: 0.12 },
+  { rank: 6,  xp: 2650,  zh: '小队长', en: 'FRONTIER CAPTAIN', bonus: 0.25, hpBonus: 0.15 },
+  { rank: 7,  xp: 3800,  zh: '中队长', en: 'CRIMSON COMET',     bonus: 0.30, hpBonus: 0.18 },
+  { rank: 8,  xp: 5200,  zh: '大队长', en: 'RINGSLAYER ACE',    bonus: 0.35, hpBonus: 0.21 },
+  { rank: 9,  xp: 7000,  zh: '王牌飞行员', en: 'LEGENDARY ACE',     bonus: 0.40, hpBonus: 0.24 },
+  { rank: 10, xp: 9400,  zh: '传奇飞行员', en: 'SKYARK SOVEREIGN',  bonus: 0.46, hpBonus: 0.28 },
 ]
 
 // 8 Sector Ace Bounty Contracts (1 dedicated Ace Bounty per sector!)
 export const BOUNTY_DEFS = [
   {
-    id: 'b_canyon', name: '悬赏 · 断谷高速截击翼', region: 'canyon',
-    desc: '断谷主航道出现高机动游击小队，在峡谷水面上方展开贴水狗斗并将其全歼。',
+    id: 'b_canyon', name: '悬赏 · 断谷巡逻队', region: 'canyon',
+    desc: '断谷水面上有一架护盾机和两架无人机，击落它们，清出航道。',
     x: 0, y: 22, z: -210, rewardAlloy: 170, rewardCores: 2, xp: 150,
     squad: [
       { kind: 'heavy', hpBase: 13, scale: 1.45, off: [0, 8, 0] },
@@ -551,8 +552,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_shipyard', name: '悬赏 · 铁壁重甲统领', region: 'shipyard',
-    desc: '沉没船坞上空出现强化型「铁壁」神盾编队，肃清全部 3 架精英目标。',
+    id: 'b_shipyard', name: '悬赏 · 船坞护盾机', region: 'shipyard',
+    desc: '旧船坞上空有三架敌机。用光刃打破领队的护盾，再对付两侧的无人机。',
     x: 290, y: 34, z: -145, rewardAlloy: 210, rewardCores: 3, xp: 180,
     squad: [
       { kind: 'heavy', hpBase: 16, scale: 1.65, off: [0, 6, 0] },
@@ -561,8 +562,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_quarry', name: '悬赏 · 矿坑晶脉掠夺舰', region: 'quarry',
-    desc: '一艘巨型铁穹空天驱逐舰正试图窃取西侧火山矿坑的高能晶核，即刻拦截！',
+    id: 'b_quarry', name: '悬赏 · 抢回晶核', region: 'quarry',
+    desc: '一艘巡洋舰正从水晶矿坑运走晶核。击落护送它的狙击机，再击沉巡洋舰。',
     x: -295, y: 52, z: -165, rewardAlloy: 300, rewardCores: 4, xp: 260,
     squad: [
       { kind: 'cruiser', hpBase: 74, scale: 3.25, off: [0, 8, 0] },
@@ -570,8 +571,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_highland', name: '悬赏 · 幽谷幽影狙击队', region: 'highland',
-    desc: '西南幽谷悬湖遗迹聚集了赤骸重甲机与游隼狙击编队，趁激光锁定前贴身近战斩杀！',
+    id: 'b_highland', name: '悬赏 · 双瀑谷狙击手', region: 'highland',
+    desc: '双瀑谷有两架狙击机和一架重甲机。绕开重甲机，先靠近狙击机再开火。',
     x: -252, y: 62, z: 135, rewardAlloy: 260, rewardCores: 3, xp: 230,
     squad: [
       { kind: 'sniper', hpBase: 11, scale: 1.35, off: [-22, 6, -12] },
@@ -580,8 +581,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_reef', name: '悬赏 · 峡礁海盗游击队', region: 'reef',
-    desc: '绯红峡礁海蚀拱门与驱逐舰残骸间潜伏着重装炮艇掠夺编队，全歼肃清海湾。',
+    id: 'b_reef', name: '悬赏 · 红礁湾海盗', region: 'reef',
+    desc: '海盗躲在红礁湾的石拱和沉船之间。击毁炮艇、狙击机和两架无人机。',
     x: 278, y: 32, z: 168, rewardAlloy: 240, rewardCores: 3, xp: 210,
     squad: [
       { kind: 'gunship', hpBase: 28, scale: 2.2, off: [0, 10, 0] },
@@ -591,8 +592,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_skyline', name: '悬赏 · 凌风风暴王牌翼', region: 'skyline',
-    desc: '凌风古脊高山天桥高空出现重甲与王牌截击编队，制霸风场赢取高额悬赏！',
+    id: 'b_skyline', name: '悬赏 · 山顶伏兵', region: 'skyline',
+    desc: '风车山吊桥上空有一架重甲机、一艘炮艇和一架狙击机。先躲开狙击，再逐个消灭。',
     x: 0, y: 136, z: -372, rewardAlloy: 320, rewardCores: 4, xp: 280,
     squad: [
       { kind: 'vanguard', hpBase: 38, scale: 2.45, off: [0, 10, 0] },
@@ -601,8 +602,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_hub', name: '悬赏 · 南湾紧急护航战', region: 'hub',
-    desc: '敌军突击巨像攻城舰正逼近苍穹号母舰南湾空域！在母舰炮火掩护下将其击沉。',
+    id: 'b_hub', name: '悬赏 · 保卫苍穹号', region: 'hub',
+    desc: '一艘攻城舰正向苍穹号靠近。击毁它和随行的炮艇、无人机。',
     x: 18, y: 64, z: 96, rewardAlloy: 300, rewardCores: 4, xp: 250,
     squad: [
       { kind: 'titan', hpBase: 72, scale: 3.1, off: [0, 8, 0] },
@@ -611,8 +612,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_citadel', name: '悬赏 · 巨坝近卫重装团', region: 'citadel',
-    desc: '北境巨坝前线集结了巨像战舰与赤骸重甲护卫编队，超高风险换取顶级赏金！',
+    id: 'b_citadel', name: '悬赏 · 大坝守军', region: 'citadel',
+    desc: '北部大坝前有一艘攻城舰，还有重甲机和狙击机护航。先清除护卫，再攻击舰体。',
     x: 0, y: 74, z: -565, rewardAlloy: 420, rewardCores: 5, xp: 360,
     squad: [
       { kind: 'titan', hpBase: 82, scale: 3.25, off: [0, 10, 0] },
@@ -621,8 +622,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_ronin_duel', name: '悬赏 · 影刃近卫决斗团', region: 'canyon',
-    desc: '三架高危「影刃近卫机」与红莲截击机空降断谷中心，准备用相位光刃正面弹反决斗！',
+    id: 'b_ronin_duel', name: '悬赏 · 断谷近战队', region: 'canyon',
+    desc: '两架近战机和一架拦截机冲进断谷。等近战机扑过来时挥刀反击。',
     x: 0, y: 24, z: -245, rewardAlloy: 320, rewardCores: 4, xp: 290,
     squad: [
       { kind: 'berserker', hpBase: 14, scale: 1.35, off: [0, 4, 0] },
@@ -631,8 +632,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_bomber_wing', name: '悬赏 · 雷霆布雷航空队', region: 'shipyard',
-    desc: '双机编队「雷霆布雷舰」在沉没船坞布设高能感应雷阵，击爆雷阵反杀护航截击机！',
+    id: 'b_bomber_wing', name: '悬赏 · 船坞布雷舰', region: 'shipyard',
+    desc: '两艘布雷舰在旧船坞投放感应雷。等护航的拦截机靠近，开枪引爆感应雷。',
     x: 288, y: 42, z: -156, rewardAlloy: 350, rewardCores: 5, xp: 320,
     squad: [
       { kind: 'bomber', hpBase: 18, scale: 1.4, off: [-18, 8, 0] },
@@ -642,8 +643,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_archipelago', name: '悬赏 · 东海残骸炮击舰队', region: 'archipelago',
-    desc: '东海巨舰墓场上空集结了「重炮轰击舰」与「光幕支援机」护卫编队！优先斩断支援光束再击沉重炮舰！',
+    id: 'b_archipelago', name: '悬赏 · 东海重炮舰', region: 'archipelago',
+    desc: '东海沉船区有一艘重炮舰、一架支援机和一艘炮艇。先击落支援机，切断保护。',
     x: 720, y: 58, z: -260, rewardAlloy: 520, rewardCores: 6, xp: 450,
     squad: [
       { kind: 'artillery_barge', hpBase: 46, scale: 2.35, off: [0, 12, 0] },
@@ -652,8 +653,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_badlands', name: '悬赏 · 黑曜断崖巨像突击群', region: 'badlands',
-    desc: '西境黑曜火山高原出现攻城巨像、重炮舰与双支援机组成的钢铁堡垒编队，豪取外域顶级赏金！',
+    id: 'b_badlands', name: '悬赏 · 断崖攻城舰', region: 'badlands',
+    desc: '西部断崖有支援机保护攻城舰和重炮舰。击落支援机，再集中火力对付两艘战舰。',
     x: -690, y: 122, z: -480, rewardAlloy: 580, rewardCores: 7, xp: 520,
     squad: [
       { kind: 'titan', hpBase: 76, scale: 3.2, off: [0, 10, 0] },
@@ -662,8 +663,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_trench', name: '悬赏 · 星环裂谷蜂群主宰', region: 'trench',
-    desc: '北境轨降裂谷的残破空间电梯环中潜伏着蜂群母舰、巡洋舰与支援光幕机，全歼肃清冰峡！',
+    id: 'b_trench', name: '悬赏 · 裂谷机群', region: 'trench',
+    desc: '北部大裂谷的母舰不断放出无人机。留意支援机、近战机和拦截机，尽快击沉母舰。',
     x: 345, y: 88, z: -1155, rewardAlloy: 660, rewardCores: 8, xp: 600,
     squad: [
       { kind: 'carrier', hpBase: 82, scale: 3.3, off: [0, 12, 0] },
@@ -673,8 +674,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_dreadnought_hunt', name: '悬赏 · 天穹无畏浮空堡垒', region: 'archipelago',
-    desc: '超巨型双体战舰「天穹无畏堡垒」率领苍白影翼王牌机侵入东海残骸群岛，精准摧毁其反应堆核心！',
+    id: 'b_dreadnought_hunt', name: '悬赏 · 东海重型战舰', region: 'archipelago',
+    desc: '东海重型战舰有两架王牌战机和一架支援机护航。瞄准舰背上发光的反应堆。',
     x: 685, y: 74, z: -265, rewardAlloy: 780, rewardCores: 9, xp: 680,
     squad: [
       { kind: 'dreadnought', hpBase: 260, scale: 3.85, off: [0, 14, 0] },
@@ -684,8 +685,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_valkyrie_duel', name: '悬赏 · 苍白影翼王牌中队', region: 'skyline',
-    desc: '三架高机动「苍白影翼王牌机」在凌风高空栈道设立禁飞区，展开王牌级狗斗决胜！',
+    id: 'b_valkyrie_duel', name: '悬赏 · 山顶王牌战机', region: 'skyline',
+    desc: '三架王牌战机和一架重甲机封锁了风车山吊桥。引开领头的敌机，逐个击落。',
     x: 20, y: 150, z: -365, rewardAlloy: 620, rewardCores: 7, xp: 540,
     squad: [
       { kind: 'valkyrie_ace', hpBase: 52, scale: 1.58, off: [0, 10, 0] },
@@ -695,8 +696,8 @@ export const BOUNTY_DEFS = [
     ],
   },
   {
-    id: 'b_frontier_armada', name: '悬赏 · 终焉无畏联合舰队', region: 'badlands',
-    desc: '黑曜断崖上空集结了无畏堡垒与铁穹驱逐舰组成的重装打击群，全歼夺取巨额战利品！',
+    id: 'b_frontier_armada', name: '悬赏 · 断崖联合舰队', region: 'badlands',
+    desc: '西部断崖上空有重型战舰和巡洋舰。先击落支援机和王牌战机，再攻击两艘战舰。',
     x: -660, y: 132, z: -470, rewardAlloy: 860, rewardCores: 10, xp: 760,
     squad: [
       { kind: 'dreadnought', hpBase: 275, scale: 3.90, off: [0, 14, 0] },
@@ -709,53 +710,53 @@ export const BOUNTY_DEFS = [
 
 // 22 Mastery Achievements / Medals (long-term milestones with bonus Alloy + Cores!)
 export const ACHIEVEMENT_DEFS = [
-  { id: 'ach_first_blood', zh: '初露锋芒', en: 'FIRST BLOOD', desc: '累计击坠 15 架敌机', reward: { alloy: 120, cores: 1 }, check: s => s.totalKills >= 15 },
-  { id: 'ach_century',     zh: '百机斩王牌', en: 'CENTURION ACE', desc: '累计击坠 100 架敌机', reward: { alloy: 400, cores: 5 }, check: s => s.totalKills >= 100 },
-  { id: 'ach_parry',       zh: '剑光折箭', en: 'BLADE PARRY MASTER', desc: '使用相位光刃完美弹反 10 次敌弹/突斩', reward: { alloy: 240, cores: 3 }, check: s => (s.totalParries || 0) >= 10 },
-  { id: 'ach_dodge',       zh: '子弹时间幽影', en: 'CHRONO PHANTOM', desc: '触发 8 次 [Q] 极限闪避子弹时间', reward: { alloy: 260, cores: 3 }, check: s => (s.career?.perfectDodges || 0) >= 8 },
-  { id: 'ach_explorer',    zh: '流域全境制图', en: 'GRAND CARTOGRAPHER', desc: '发现全部 11 大战区（含三大外域）', reward: { alloy: 460, cores: 5 }, check: s => (s.discovered || []).length >= 11 },
-  { id: 'ach_relics4',     zh: '秘境寻宝者', en: 'RELIC SEEKER', desc: '解封至少 4 座隐藏「秘境遗迹核」', reward: { alloy: 320, cores: 4 }, check: s => (s.relicsFound || []).length >= 4 },
-  { id: 'ach_relics8',     zh: '古文明传承者', en: 'ANCIENT ARCHIVIST', desc: '解封全部 8 座秘境遗迹核并激活全永久被动', reward: { alloy: 720, cores: 9 }, check: s => (s.relicsFound || []).length >= 8 },
-  { id: 'ach_subboss',     zh: '巨像猎手', en: 'TITAN SLAYER', desc: '击沉全部 7 座区域首领（含三大外域旗舰）', reward: { alloy: 680, cores: 8 }, check: s => (s.subBossesCleared || []).length >= 7 },
-  { id: 'ach_carrier',     zh: '斩蜂母舰', en: 'SWARM BREAKER', desc: '击沉 2 艘「蜂群空天母舰」', reward: { alloy: 340, cores: 4 }, check: s => (s.career?.carriersDown || 0) >= 2 },
-  { id: 'ach_weaver',      zh: '断链奇袭手', en: 'LINK BREAKER', desc: '击坠 4 架「光幕支援机」并引发 EMP 连锁破盾', reward: { alloy: 300, cores: 4 }, check: s => (s.career?.weaversDown || 0) >= 4 },
-  { id: 'ach_campaign',    zh: '流域解放者', en: 'SKYARK LIBERATOR', desc: '突破北境巨坝并击坠轨道守卫者', reward: { alloy: 420, cores: 5 }, check: s => (s.bossKills || 0) >= 1 },
-  { id: 'ach_frontier',    zh: '外域开拓霸主', en: 'FRONTIER CONQUEROR', desc: '净化全部 7 座信号中继塔（内湾 + 三大外域）', reward: { alloy: 640, cores: 8 }, check: s => (s.relaysCleared || []).length >= 7 },
-  { id: 'ach_apex',        zh: '终焉弑神者', en: 'APEX CONQUEROR', desc: '击败隐藏超限首领「终焉审神者 · APEX」', reward: { alloy: 680, cores: 8 }, check: s => (s.career?.apexKills || 0) >= 1 },
-  { id: 'ach_gauntlet',    zh: '苍穹试炼冠军', en: 'GAUNTLET CHAMPION', desc: '通关 3 连战终极 Boss-Rush「苍穹试炼」', reward: { alloy: 750, cores: 9 }, check: s => (s.career?.gauntletClears || 0) >= 1 },
-  { id: 'ach_core_shatter',zh: '破核狙击专家', en: 'CORE SHATTERER', desc: '手动精准击碎 3 座巨舰反应堆弱点核心', reward: { alloy: 420, cores: 5 }, check: s => (s.career?.coresShattered || 0) >= 3 },
-  { id: 'ach_graze_master',zh: '极限擦弹舞者', en: 'BULLET DANCER', desc: '累计触发 25 次极限擦弹能量回收', reward: { alloy: 360, cores: 4 }, check: s => (s.career?.grazes || 0) >= 25 },
-  { id: 'ach_dreadnought', zh: '无畏舰终结者', en: 'DREADNOUGHT SLAYER', desc: '击沉 1 艘超巨型「天穹无畏浮空堡垒」', reward: { alloy: 640, cores: 8 }, check: s => (s.career?.dreadnoughtsDown || 0) >= 1 },
-  { id: 'ach_trials',      zh: '七冠竞速王', en: 'APEX SPEEDSTER', desc: '在至少 5 条极限穿环竞速赛道达成完赛纪录', reward: { alloy: 440, cores: 5 }, check: s => Object.keys(s.trialBests || {}).length >= 5 },
-  { id: 'ach_arena5',      zh: '死斗生还者', en: 'ARENA SURVIVOR', desc: '在「苍穹死斗」无尽波次中突破第 5 波', reward: { alloy: 300, cores: 4 }, check: s => (s.arenaBestWave || 0) >= 5 },
-  { id: 'ach_arena10',     zh: '无尽穹顶霸主', en: 'ENDLESS SOVEREIGN', desc: '在「苍穹死斗」无尽波次中突破第 10 波', reward: { alloy: 560, cores: 7 }, check: s => (s.arenaBestWave || 0) >= 10 },
-  { id: 'ach_arsenal',     zh: '全武装兵器库', en: 'MASTER ARMORY', desc: '解锁至少 5 把主武器（含阳电子光束炮）', reward: { alloy: 380, cores: 4 }, check: s => (s.unlockedWeapons || []).length >= 5 },
-  { id: 'ach_singularity', zh: '奇点支配者', en: 'SINGULARITY LORD', desc: '制造解锁终极第 6 武装「奇点重力炮」', reward: { alloy: 420, cores: 5 }, check: s => (s.unlockedWeapons || []).includes('singularity') },
-  { id: 'ach_blade30',     zh: '苍穹剑圣', en: 'SKYBLADE MASTER', desc: '使用相位光刃与处决累计击坠 30 架敌机', reward: { alloy: 360, cores: 4 }, check: s => (s.career?.bladeKills || 0) >= 30 },
-  { id: 'ach_codex',       zh: '历史解码者', en: 'ARCHIVIST', desc: '回收至少 14 个黑匣子补给舱', reward: { alloy: 360, cores: 4 }, check: s => (s.cachesOpened || []).length >= 14 },
-  { id: 'ach_storm',       zh: '风暴夜航王牌', en: 'STORM RIDER', desc: '在雷暴星夜天气下击坠 10 架敌机', reward: { alloy: 260, cores: 3 }, check: s => (s.stormKills || 0) >= 10 },
+  { id: 'ach_first_blood', zh: '首战告捷', en: 'FIRST BLOOD', desc: '累计消灭 15 个敌人', reward: { alloy: 120, cores: 1 }, check: s => s.totalKills >= 15 },
+  { id: 'ach_century',     zh: '百战老手', en: 'CENTURION ACE', desc: '累计消灭 100 个敌人', reward: { alloy: 400, cores: 5 }, check: s => s.totalKills >= 100 },
+  { id: 'ach_parry',       zh: '挥刀反击', en: 'BLADE PARRY MASTER', desc: '累计弹反敌弹或近战突袭 10 次', reward: { alloy: 240, cores: 3 }, check: s => (s.totalParries || 0) >= 10 },
+  { id: 'ach_dodge',       zh: '千钧一发', en: 'CHRONO PHANTOM', desc: '按 [Q] 触发 8 次极限闪避', reward: { alloy: 260, cores: 3 }, check: s => (s.career?.perfectDodges || 0) >= 8 },
+  { id: 'ach_explorer',    zh: '飞遍全图', en: 'GRAND CARTOGRAPHER', desc: '发现全部 12 个地区，包括海上风电场', reward: { alloy: 460, cores: 5 }, check: s => Object.keys(REGION_TIERS).every(id => s.discovered?.includes(id)) },
+  { id: 'ach_relics4',     zh: '遗迹寻宝', en: 'RELIC SEEKER', desc: '找到 4 处隐藏遗迹', reward: { alloy: 320, cores: 4 }, check: s => (s.relicsFound || []).length >= 4 },
+  { id: 'ach_relics8',     zh: '遗迹收藏家', en: 'ANCIENT ARCHIVIST', desc: '找到全部 8 处隐藏遗迹', reward: { alloy: 720, cores: 9 }, check: s => (s.relicsFound || []).length >= 8 },
+  { id: 'ach_subboss',     zh: '七战七胜', en: 'TITAN SLAYER', desc: '击败全部 7 个区域首领', reward: { alloy: 680, cores: 8 }, check: s => (s.subBossesCleared || []).length >= 7 },
+  { id: 'ach_carrier',     zh: '切断增援', en: 'SWARM BREAKER', desc: '击沉 2 艘无人机母舰', reward: { alloy: 340, cores: 4 }, check: s => (s.career?.carriersDown || 0) >= 2 },
+  { id: 'ach_weaver',      zh: '孤立敌舰', en: 'LINK BREAKER', desc: '击落 4 架支援机', reward: { alloy: 300, cores: 4 }, check: s => (s.career?.weaversDown || 0) >= 4 },
+  { id: 'ach_campaign',    zh: '大坝通航', en: 'SKYARK LIBERATOR', desc: '击败大坝守卫', reward: { alloy: 420, cores: 5 }, check: s => (s.bossKills || 0) >= 1 },
+  { id: 'ach_frontier',    zh: '全线断电', en: 'FRONTIER CONQUEROR', desc: '摧毁全部 7 座中继塔', reward: { alloy: 640, cores: 8 }, check: s => (s.relaysCleared || []).length >= 7 },
+  { id: 'ach_apex',        zh: '击沉旗舰', en: 'APEX CONQUEROR', desc: '击败重型指挥舰', reward: { alloy: 680, cores: 8 }, check: s => (s.career?.apexKills || 0) >= 1 },
+  { id: 'ach_gauntlet',    zh: '三连胜', en: 'GAUNTLET CHAMPION', desc: '完成首领连战的全部 3 轮挑战', reward: { alloy: 750, cores: 9 }, check: s => (s.career?.gauntletClears || 0) >= 1 },
+  { id: 'ach_core_shatter',zh: '百发百中', en: 'CORE SHATTERER', desc: '击毁战舰上的 3 个反应堆', reward: { alloy: 420, cores: 5 }, check: s => (s.career?.coresShattered || 0) >= 3 },
+  { id: 'ach_graze_master',zh: '擦身而过', en: 'BULLET DANCER', desc: '累计擦弹回能 25 次', reward: { alloy: 360, cores: 4 }, check: s => (s.career?.grazes || 0) >= 25 },
+  { id: 'ach_dreadnought', zh: '以小胜大', en: 'DREADNOUGHT SLAYER', desc: '击沉 1 艘重型战舰', reward: { alloy: 640, cores: 8 }, check: s => (s.career?.dreadnoughtsDown || 0) >= 1 },
+  { id: 'ach_trials',      zh: '竞速好手', en: 'APEX SPEEDSTER', desc: '在 5 条不同的赛道上完赛', reward: { alloy: 440, cores: 5 }, check: s => Object.keys(s.trialBests || {}).length >= 5 },
+  { id: 'ach_arena5',      zh: '坚守五波', en: 'ARENA SURVIVOR', desc: '在无尽守卫战中守住第 5 波', reward: { alloy: 300, cores: 4 }, check: s => (s.arenaBestWave || 0) >= 5 },
+  { id: 'ach_arena10',     zh: '坚守十波', en: 'ENDLESS SOVEREIGN', desc: '在无尽守卫战中守住第 10 波', reward: { alloy: 560, cores: 7 }, check: s => (s.arenaBestWave || 0) >= 10 },
+  { id: 'ach_arsenal',     zh: '武器收藏家', en: 'MASTER ARMORY', desc: '解锁任意 5 把主武器', reward: { alloy: 380, cores: 4 }, check: s => (s.unlockedWeapons || []).length >= 5 },
+  { id: 'ach_singularity', zh: '重力实验', en: 'SINGULARITY LORD', desc: '解锁重力炮', reward: { alloy: 420, cores: 5 }, check: s => (s.unlockedWeapons || []).includes('singularity') },
+  { id: 'ach_blade30',     zh: '光刃高手', en: 'SKYBLADE MASTER', desc: '用光刃或终结技消灭 30 个敌人', reward: { alloy: 360, cores: 4 }, check: s => (s.career?.bladeKills || 0) >= 30 },
+  { id: 'ach_codex',       zh: '追查往事', en: 'ARCHIVIST', desc: '回收 14 个黑匣子', reward: { alloy: 360, cores: 4 }, check: s => (s.cachesOpened || []).length >= 14 },
+  { id: 'ach_storm',       zh: '雨夜飞行', en: 'STORM RIDER', desc: '在雷暴天气下消灭 10 个敌人', reward: { alloy: 260, cores: 3 }, check: s => (s.stormKills || 0) >= 10 },
 ]
 
 // Rotating Tactical Contract Templates (3 always active -> auto-roll fresh orders on completion!)
 export const CONTRACT_POOL = [
-  { id: 'ct_kill8',   type: 'kill',          goal: 8, zh: '空域清剿：击坠 8 架任意敌机',         alloy: 130, cores: 1, xp: 110 },
-  { id: 'ct_elite2',  type: 'elite_kill',    goal: 2, zh: '重甲猎杀：击毁 2 架精英/巨像/母舰',    alloy: 170, cores: 2, xp: 140 },
-  { id: 'ct_blade4',  type: 'blade_kill',    goal: 4, zh: '剑刃突袭：用光刃或剑气击坠 4 架敌机',  alloy: 160, cores: 2, xp: 135 },
-  { id: 'ct_dodge2',  type: 'dodge_parry',   goal: 2, zh: '极限规避：触发 2 次极限闪避或光刃弹反', alloy: 180, cores: 2, xp: 150 },
-  { id: 'ct_missile4',type: 'missile_kill',  goal: 4, zh: '弹幕覆盖：用导弹或僚机齐射击坠 4 机',  alloy: 150, cores: 1, xp: 125 },
-  { id: 'ct_shield3', type: 'shield_break',  goal: 3, zh: '破盾专家：击碎 3 次重装/巨像护盾',     alloy: 165, cores: 2, xp: 130 },
-  { id: 'ct_storm4',  type: 'storm_kill',    goal: 4, zh: '夜航猎手：雷暴星夜下击坠 4 架敌机',    alloy: 190, cores: 2, xp: 155 },
-  { id: 'ct_od4',     type: 'overdrive_kill',goal: 4, zh: '超载爆发：破空超载期间击坠 4 架敌机',  alloy: 175, cores: 2, xp: 145 },
-  { id: 'ct_style',   type: 'style_s',       goal: 1, zh: '王牌华丽度：战斗中达成 S 级或以上评级', alloy: 160, cores: 2, xp: 140 },
-  { id: 'ct_loot2',   type: 'loot_node',     goal: 2, zh: '资源勘探：回收 2 处晶核或黑匣子',      alloy: 140, cores: 1, xp: 120 },
+  { id: 'ct_kill8',   type: 'kill',          goal: 8, zh: '消灭任意 8 个敌人',         alloy: 130, cores: 1, xp: 110 },
+  { id: 'ct_elite2',  type: 'elite_kill',    goal: 2, zh: '消灭 2 个精英或大型敌人',    alloy: 170, cores: 2, xp: 140 },
+  { id: 'ct_blade4',  type: 'blade_kill',    goal: 4, zh: '用光刃或终结技消灭 4 个敌人',  alloy: 160, cores: 2, xp: 135 },
+  { id: 'ct_dodge2',  type: 'dodge_parry',   goal: 2, zh: '完成 2 次极限闪避或弹反', alloy: 180, cores: 2, xp: 150 },
+  { id: 'ct_missile4',type: 'missile_kill',  goal: 4, zh: '用导弹消灭 4 个敌人',  alloy: 150, cores: 1, xp: 125 },
+  { id: 'ct_shield3', type: 'shield_break',  goal: 3, zh: '击破敌人的护盾 3 次',     alloy: 165, cores: 2, xp: 130 },
+  { id: 'ct_storm4',  type: 'storm_kill',    goal: 4, zh: '在雷暴中消灭 4 个敌人',    alloy: 190, cores: 2, xp: 155 },
+  { id: 'ct_od4',     type: 'overdrive_kill',goal: 4, zh: '在超载期间消灭 4 个敌人',  alloy: 175, cores: 2, xp: 145 },
+  { id: 'ct_style',   type: 'style_s',       goal: 1, zh: '战斗评价达到 S 级或以上', alloy: 160, cores: 2, xp: 140 },
+  { id: 'ct_loot2',   type: 'loot_node',     goal: 2, zh: '采集晶核或回收黑匣子 2 次',      alloy: 140, cores: 1, xp: 120 },
 ]
 
 // Hidden Endgame Super-Boss Raid Definition
 export const APEX_RAID_DEF = {
   id: 'apex_warden',
-  name: '终焉审神者 · APEX WARDEN',
+  name: '重型指挥舰',
   en: 'ENDGAME APEX SUPER-BOSS RAID',
-  desc: '北境高位蓄水库上空出现的终极超限武装旗舰，由「蜂群空天母舰」贴身护航，击坠必掉 8 枚晶核与巨额合金！',
+  desc: '北部大坝的水库上空出现一艘重型指挥舰，旁边有无人机母舰护航。击沉指挥舰可获得 8 枚晶核和合金。',
   x: 0, y: 78, z: -742,
   rewardAlloy: 680, rewardCores: 8, xp: 560,
 }
@@ -763,29 +764,29 @@ export const APEX_RAID_DEF = {
 // 3-Round Boss-Rush Endgame Mode: TITAN GAUNTLET
 export const GAUNTLET_DEF = {
   id: 'titan_gauntlet',
-  name: '苍穹试炼 · TITAN GAUNTLET',
+  name: '首领连战',
   en: '3-STAGE BOSS-RUSH ENDGAME',
-  desc: '连续迎战 3 轮极限首领连战（红莲影刃突击团 → 双布雷舰+巨像重舰 → 终焉守卫者+蜂群母舰）！通关豪取 +900 合金与 +12 晶核！',
+  desc: '连打 3 轮，先迎战先锋舰，再对付重型炮舰，最后挑战守卫舰和护航母舰。通关奖励为 900 合金和 12 晶核。',
   rewardAlloy: 900, rewardCores: 12, xp: 800,
 }
 
 // 15-Class Enemy Tactical Bestiary & Weak-Point Intel
 export const ENEMY_BESTIARY = [
-  { id: 'hunter',          zh: '幽影拦截机', en: 'HUNTER DRONE', tier: '常规编队', tactic: '高机动双引擎无人机，擅长侧翼包抄与三连点射。适合脉冲步枪点射、加特林扫射或光刃连斩快速叠高 Style 连击。' },
-  { id: 'interceptor',     zh: '红莲截击机', en: 'CRIMSON ACE', tier: '高速空优', tactic: '三角翼高速王牌战机，以 8 字高速俯冲并释放四连发预判弹幕。使用奇点重力炮牵引或磁轨点名克制！' },
-  { id: 'bomber',          zh: '雷霆布雷舰', en: 'THUNDER MINELAYER', tier: '重装布雷', tactic: '双体装甲高空轰炸舰，持续投放脉冲感应雷。射击漂浮感应雷会触发 21m 反爆冲击波，瞬间清屏周围敌机！' },
-  { id: 'berserker',       zh: '影刃近卫机', en: 'RONIN STRIKER', tier: '近战决斗', tactic: '手持双绯红光刃的刺客机，发出红线预警后极速突斩！在突袭瞬间按 [2] 挥刃或 [Q] 闪避可触发「剑锋弹反」令其 3.6s 失衡！' },
-  { id: 'aegis_weaver',    zh: '光幕支援机', en: 'AEGIS WEAVER', tier: '战术支援', tactic: '向 95m 内友军巨舰投射青色能量光链，持续回复护盾与抗性！优先点杀支援机，击毁瞬间将沿光链回流 EMP，直接炸碎被连线巨舰的护盾并令其失衡！' },
-  { id: 'heavy',           zh: '神盾重装机', en: 'AEGIS HEAVY', tier: '精英护盾', tactic: '周身环绕蓝能护盾，普通步枪仅造成 35% 伤害。用光刃/散射/磁轨/导弹/阳电子炮可一击破盾触发硬直！' },
-  { id: 'sniper',          zh: '游隼狙击机', en: 'PEREGRINE SNIPER', tier: '远程精英', tactic: '发射洋红激光瞄准线锁定 1.45 秒，被贴身会反推后撤。在锁定末段按 [Q] 翻滚极易触发极限闪避子弹时间！' },
-  { id: 'gunship',         zh: '毒蛇重装炮艇', en: 'VIPER GUNSHIP', tier: '重型空优', tactic: '双涵道武装重型直升炮艇，挂载机腹火神炮与双翼导弹巢。保持侧翼绕飞躲避齐射，打满 ACS 失衡条可瞬间斩杀！' },
-  { id: 'vanguard',        zh: '赤骸重甲统帅', en: 'CRIMSON VANGUARD', tier: '王牌敌机', tactic: '人形重装竞争者机甲，配备右肩 8 联导弹与左臂电磁轨炮。机动灵活，建议用磁吸光刃决斗或奇点炮打断蓄力！' },
-  { id: 'artillery_barge', zh: '重炮轰击舰', en: 'SIEGE ARTILLERY', tier: '远程重炮', tactic: '背负双联高爆迫击炮的重装甲空天炮舰，齐射大范围炽橙高爆弹幕！切忌原地悬停，加速突入其俯角死角摧毁背部弹药核心！' },
-  { id: 'turret',          zh: '防空高射炮塔', en: 'AA FLAK TURRET', tier: '要塞防卫', tactic: '部署于北境巨坝与外域前哨，射速极快。利用磁轨狙击炮、阳电子炮或 [X] 轨道舰炮超视距拔除最安全。' },
-  { id: 'cruiser',         zh: '铁穹空天巡洋舰', en: 'AEGIS SKY-CRUISER', tier: '战列巨舰', tactic: '近 40 米级装甲空天驱逐舰，拥有舰艏棱镜光束、背甲双联舰炮与侧舷垂发导弹。优先打满 ACS 失衡条触发双倍暴击！' },
-  { id: 'titan',           zh: '巨像级攻城舰', en: 'SIEGE TITAN', tier: '区域首领', tactic: '巨型四引擎装甲攻城舰，兼具重盾、舷侧高射齐射与青蓝棱镜扫射光束。配合 [Z] 影隼齐射破盾后开启 [V] 超载集火。' },
-  { id: 'carrier',         zh: '蜂群空天母舰', en: 'SWARM CARRIER', tier: '战术旗舰', tactic: '双体装甲机库母舰，会从舰艏红色发射舱持续释放幽影无人机！优先集中阳电子炮或奇点炮摧毁母舰本体切断增援。' },
-  { id: 'boss',            zh: '轨道守卫者 / 终焉审神者', en: 'ORBITAL & APEX WARDEN', tier: '终极 Boss', tactic: '三阶段主宰级空天要塞：65% 血瞬移闪切+召唤狙击护卫并开启扫射激光，30% 血熔毁暴走。善用能量蓝盾、主动快装与剑气波制胜！' },
+  { id: 'hunter',          zh: '无人机', en: 'HUNTER DRONE', tier: '轻型敌机', tactic: '喜欢从侧面绕过来连射。转身用步枪点射，靠近后也能用光刃解决。' },
+  { id: 'interceptor',     zh: '拦截机', en: 'CRIMSON ACE', tier: '高速敌机', tactic: '会绕着你飞，朝你前进的方向开火。突然改变方向，等它转弯时用磁轨炮打。' },
+  { id: 'bomber',          zh: '布雷舰', en: 'THUNDER MINELAYER', tier: '空中布雷', tactic: '会在空中投放感应雷。等敌机靠近感应雷，再开枪把雷引爆。' },
+  { id: 'berserker',       zh: '近战机', en: 'RONIN STRIKER', tier: '近身突袭', tactic: '出现红线后会冲过来。快撞上时挥刀或按 [Q] 闪避，让它失衡 3.6 秒。' },
+  { id: 'aegis_weaver',    zh: '支援机', en: 'AEGIS WEAVER', tier: '保护友军', tactic: '用蓝色光线保护附近的战舰。先击落它，能打破相连战舰的护盾，让战舰失衡。' },
+  { id: 'heavy',           zh: '护盾机', en: 'AEGIS HEAVY', tier: '护盾防御', tactic: '蓝色护盾能挡下大部分机枪伤害。用脉冲步枪、霰弹枪或光刃都能一击破盾。' },
+  { id: 'sniper',          zh: '狙击机', en: 'PEREGRINE SNIPER', tier: '远程狙击', tactic: '用红色激光瞄准，靠近时会后退。等它快开火时按 [Q] 闪避，然后冲上去还击。' },
+  { id: 'gunship',         zh: '炮艇', en: 'VIPER GUNSHIP', tier: '重型火力', tactic: '会轮流用机炮和导弹攻击。向侧面绕飞，连续命中让它失衡，再近身追击。' },
+  { id: 'vanguard',        zh: '重甲机', en: 'CRIMSON VANGUARD', tier: '重装敌机', tactic: '肩部发射导弹，手臂装有重炮。贴近后用光刃连续攻击，别给它拉开距离的机会。' },
+  { id: 'artillery_barge', zh: '重炮舰', en: 'SIEGE ARTILLERY', tier: '远程炮击', tactic: '炮弹会成片落下。保持移动，等它打完一轮，瞄准舰背上发光的反应堆。' },
+  { id: 'turret',          zh: '防空炮', en: 'AA FLAK TURRET', tier: '地面炮台', tactic: '固定在大坝和哨站附近，射速很快。用磁轨炮远距离射击，或按 [X] 呼叫母舰炮击。' },
+  { id: 'cruiser',         zh: '巡洋舰', en: 'AEGIS SKY-CRUISER', tier: '大型战舰', tactic: '舰头会发射光束，两侧还有导弹。绕到上方打反应堆，更容易让它失衡。' },
+  { id: 'titan',           zh: '攻城舰', en: 'SIEGE TITAN', tier: '重型火力', tactic: '护盾很厚，还会用光束扫射。按 [Z] 呼叫影隼齐射，破盾后按 [V] 开启超载。' },
+  { id: 'carrier',         zh: '无人机母舰', en: 'SWARM CARRIER', tier: '空中增援', tactic: '会不断从机库放出无人机。别追着小飞机跑，先击沉母舰，切断增援。' },
+  { id: 'boss',            zh: '大坝守卫和重型指挥舰', en: 'ORBITAL & APEX WARDEN', tier: '大型首领', tactic: '耐久剩 65% 和 30% 时会开盾。避开旋转的弹幕，打碎三个金色护盾节点，接下来 6.2 秒伤害翻倍。' },
 ]
 
 export function ensureContracts(state) {
@@ -818,13 +819,13 @@ export function advanceContract(state, type, amount = 1) {
 }
 
 export const LORE_LOGS = [
-  { needPods: 1,  title: '档案 01 · 五十年前的寂静', text: '旧流域并非沦陷于外敌——大坝自动防卫 AI「守卫者」在一次地磁暴后判定所有高空飞行物为入侵者，强行升起封锁网。' },
-  { needPods: 4,  title: '档案 02 · 矿坑深处的晶脉', text: '西侧晶簇矿坑开采出的高纯等离子晶核引发了强烈电磁共振，旧枢纽封锁空域是为了阻止失控的晶脉能量外泄。' },
-  { needPods: 8,  title: '档案 03 · 凌风天桥撤离记录', text: '最后的工程师在凌风天桥关闭了主风力发电机并切断了中继主干，却未能阻止轨道炮台转入焦土巡航死循环。' },
-  { needPods: 12, title: '档案 04 · 驱逐舰「赤潮号」遗言', text: '赤潮号试图借海蚀拱门掩护突入南湾关闭信号塔，最终在绯红峡礁搁浅。船员在沉船前留下了「破空」原型机与「影隼-02」僚机的联动密钥。' },
-  { needPods: 16, title: '档案 05 · 东海无畏舰坠毁日志', text: '外域远征舰队旗舰「无畏号」在东海巨舰墓场遭遇轨道主炮齐射，舰体断成两截斜插海床，其主控遗迹核至今仍在发射低频信标。' },
-  { needPods: 19, title: '档案 06 · 黑曜断崖雷达真相', text: '西境黑曜断崖的三座深空雷达阵曾试图向轨道空间电梯发送停机代码，却在最后三秒被星环母皇的蜂群强行截断。' },
-  { needPods: 22, title: '档案 07 · 星环破晓', text: '全部 22 份黑匣子数据归档完毕。从断谷到星环裂谷的整片 2.4 公里流域终于重获自由——苍穹之上，再无枷锁。' },
+  { needPods: 1,  title: '档案 01 · 第一次封锁', text: '五十年前，一场地磁暴让大坝守卫把所有飞机都当成了敌机。那是防空网第一次封锁断谷的天空。' },
+  { needPods: 4,  title: '档案 02 · 矿工的留言', text: '水晶矿坑刚挖出第一批晶核，整座矿山就开始震动。我们封了矿坑上空，怕能量泄漏，伤到飞行员。' },
+  { needPods: 8,  title: '档案 03 · 吊桥撤离记录', text: '我关了风车山的发电机，剪断了通往吊桥的电缆。炮声停了几秒。等我跑到桥头，它又响了。' },
+  { needPods: 12, title: '档案 04 · 赤潮号的遗言', text: '赤潮号去关闭信号塔，搁浅在红礁湾的石拱旁。船长把配对密码留给了我们。有了它，影隼就能跟破空一起飞。' },
+  { needPods: 16, title: '档案 05 · 断成两截的战舰', text: '无畏号在东海遭到炮击，沉入海底。船身断成了两截，主机还在发信号。每隔十秒，接收器就亮一次。' },
+  { needPods: 19, title: '档案 06 · 差了三秒', text: '西部断崖的三座雷达站一起发出停机命令。再过三秒，太空电梯就能停下了。空间站的无人机群却在这时切断了信号。' },
+  { needPods: 22, title: '档案 07 · 失踪名单', text: '22 个黑匣子都找齐了。我们把失踪者的名字贴在苍穹号的餐厅里。第二天早上，有人用铅笔划掉了自己的名字。' },
 ]
 
 export function getPilotRank(xp = 0) {
@@ -836,19 +837,25 @@ export function getPilotRank(xp = 0) {
   return { ...cur, next, pct }
 }
 
+// Old v4 saves only tracked lifetime kills. A new campaign resets the
+// current dam without touching lifetime achievements or difficulty unlocks.
+export function damCleared(state) {
+  return state.campaignDamCleared ?? (state.bossKills > 0)
+}
+
 export function getCurrentChapter(state) {
   const rels = state.relaysCleared || []
   const subs = state.subBossesCleared || []
   for (const ch of CHAPTERS) {
     if (ch.id === 5) {
-      if ((state.bossKills || 0) === 0) return ch
+      if (!damCleared(state)) return ch
     } else if (ch.relay && ch.subBoss) {
       if (!rels.includes(ch.relay) || !subs.includes(ch.subBoss)) return ch
     } else if (ch.relay) {
       if (!rels.includes(ch.relay)) return ch
     }
   }
-  return { id: 9, act: 2, code: 'ENDGAME', zh: '苍穹自由域 · 全境制霸', en: 'ENDLESS HORIZON', desc: '八幕全境战役通关！挑战终焉审神者、3连战苍穹试炼、10波无尽死斗、8大秘境遗迹与全22枚勋章！' }
+  return { id: 9, act: 2, code: 'ENDGAME', zh: '主线已通关', en: 'ENDLESS HORIZON', desc: '八章主线已完成。还可以挑战重型指挥舰、首领连战和无尽守卫战，寻找 8 处遗迹，收集 25 枚勋章。' }
 }
 
 export function defaultState() {
@@ -881,8 +888,11 @@ export function defaultState() {
     achievements: [],
     contracts: [],
     trialBests: {},
+    trialPrecision: {},
+    operations: {},
+    operationCheckpoints: {},
     arenaBestWave: 0,
-    bossKills: 0,
+    bossKills: 0, campaignDamCleared: null,
     threatLevel: 1,
     totalKills: 0,
     totalParries: 0,
@@ -903,35 +913,49 @@ export function defaultState() {
 
 export function loadProgress() {
   try {
-    // Purge legacy v1/v2/v3 saves for clean fresh campaign start on v4!
-    localStorage.removeItem('inkrun_sandbox_v3')
-    localStorage.removeItem('inkrun_sandbox_v2')
-    localStorage.removeItem('inkrun_sandbox_v1')
     const raw = localStorage.getItem(KEY)
-    if (!raw) return defaultState()
-    const parsed = JSON.parse(raw)
-    const base = defaultState()
-    const merged = {
-      ...base,
-      ...parsed,
-      upgrades: { ...base.upgrades, ...(parsed.upgrades || {}) },
-      settings: { ...base.settings, ...(parsed.settings || {}) },
-      career: { ...base.career, ...(parsed.career || {}) },
-      trialBests: { ...(parsed.trialBests || {}) },
-    }
-    if (!Array.isArray(merged.unlockedChassis) || !merged.unlockedChassis.length) merged.unlockedChassis = ['valkyrie']
-    if (!CHASSIS_FRAMES[merged.chassis]) merged.chassis = 'valkyrie'
-    if (!Array.isArray(merged.relicsFound)) merged.relicsFound = []
-    if (!Array.isArray(merged.unlockedExotics)) merged.unlockedExotics = []
-    if (merged.equippedExotic && !EXOTIC_CORES.some(e => e.id === merged.equippedExotic)) merged.equippedExotic = null
-    if (!Array.isArray(merged.loadouts) || merged.loadouts.length < 3) merged.loadouts = [null, null, null]
-    if (!Array.isArray(merged.storyLog)) merged.storyLog = []
-    if (merged.secondary !== 'blade' && (!WEAPONS[merged.secondary] || !(merged.unlockedWeapons || []).includes(merged.secondary))) merged.secondary = 'blade'
-    ensureContracts(merged)
-    return merged
+    return raw ? readProgress(JSON.parse(raw), false) : defaultState()
   } catch {
     return defaultState()
   }
+}
+
+// A pasted v4 save must receive the same defaults as a save opened from disk.
+export function readProgress(parsed, importing = true) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || (importing && !Number.isFinite(parsed.alloy))) {
+    throw new Error('存档格式无效')
+  }
+  const base = defaultState()
+  parsed = { ...parsed }
+  delete parsed.__proto__
+  for (const [key, value] of Object.entries(base)) {
+    if (Array.isArray(value) && key in parsed && !Array.isArray(parsed[key])) {
+      if (importing) throw new Error('存档列表无效')
+      delete parsed[key]
+    }
+  }
+  const merged = {
+    ...base,
+    ...parsed,
+    upgrades: { ...base.upgrades, ...(parsed.upgrades || {}) },
+    settings: { ...base.settings, ...(parsed.settings || {}) },
+    career: { ...base.career, ...(parsed.career || {}) },
+    trialBests: { ...(parsed.trialBests || {}) },
+    trialPrecision: { ...(parsed.trialPrecision || {}) },
+    operations: { ...parsed.operations },
+    operationCheckpoints: { ...parsed.operationCheckpoints },
+  }
+  if (!Object.hasOwn(WEAPONS, merged.primary) || !merged.unlockedWeapons.includes(merged.primary)) merged.primary = 'pulse'
+  if (!Array.isArray(merged.unlockedChassis) || !merged.unlockedChassis.length) merged.unlockedChassis = ['valkyrie']
+  if (!CHASSIS_FRAMES[merged.chassis]) merged.chassis = 'valkyrie'
+  if (!Array.isArray(merged.relicsFound)) merged.relicsFound = []
+  if (!Array.isArray(merged.unlockedExotics)) merged.unlockedExotics = []
+  if (merged.equippedExotic && !EXOTIC_CORES.some(e => e.id === merged.equippedExotic)) merged.equippedExotic = null
+  if (!Array.isArray(merged.loadouts) || merged.loadouts.length < 3) merged.loadouts = [null, null, null]
+  if (!Array.isArray(merged.storyLog)) merged.storyLog = []
+  if (merged.secondary !== 'blade' && (!WEAPONS[merged.secondary] || !(merged.unlockedWeapons || []).includes(merged.secondary))) merged.secondary = 'blade'
+  ensureContracts(merged)
+  return merged
 }
 
 export function saveProgress(state) {
@@ -984,14 +1008,14 @@ export function getBuildSummary(state) {
   for (const [bid, cnt] of Object.entries(brandCounts)) {
     if (cnt >= 2) activeSets.push({ ...BRAND_SETS[bid], count: cnt, tier: cnt >= 3 ? 3 : 2 })
   }
-  const archetype = brandCounts.striker >= 2 ? '赤红突袭暴击流'
-    : brandCounts.arc_proto >= 2 ? '电弧技师雷暴流'
-      : brandCounts.bulwark >= 2 ? '圣盾铸造堡垒流'
-        : brandCounts.ronin >= 2 ? '修罗影刃刺客流'
-          : cores.red >= 3 ? '高火强攻构筑'
-            : cores.yellow >= 3 ? '高频技能构筑'
-              : cores.blue >= 3 ? '重甲防线构筑'
-                : '自由均衡构筑'
+  const archetype = brandCounts.striker >= 2 ? '连射突袭'
+    : brandCounts.arc_proto >= 2 ? '连锁电弧'
+      : brandCounts.bulwark >= 2 ? '护盾防护'
+        : brandCounts.ronin >= 2 ? '近战反击'
+          : cores.red >= 3 ? '强化火力'
+            : cores.yellow >= 3 ? '强化技能'
+              : cores.blue >= 3 ? '重型装甲'
+                : '攻守均衡'
   return { cores, brandCounts, activeSets, exotic, archetype }
 }
 

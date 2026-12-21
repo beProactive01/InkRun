@@ -560,8 +560,8 @@ export function createVFXSystem(scene) {
       addCrossFins(g, matSniperFin, 0.48, 0.48, 0.72)
     } else if (bad) {
       // Realistic slim supersonic crimson-amber military tracer bullet (zero rocket/ball look!)
-      const c = new T.Mesh(needleCoreGeo, matCoreAmber); c.scale.set(0.28, 0.28, 0.36); c.layers.set(1); g.add(c)
-      addCrossFins(g, matEnemyFin, 0.26, 0.26, 0.38)
+      const c = new T.Mesh(needleCoreGeo, matCoreAmber); c.scale.set(0.34, 0.34, 1.5); c.layers.set(1); g.add(c)
+      addCrossFins(g, matEnemyFin, 0.46, 0.46, 2.1)
     } else if (weaponId === 'scatter') {
       // Superheated tungsten-amber directional flak flechette blade!
       const tip = new T.Mesh(flechetteTipGeo, matCoreAmber); tip.scale.set(1.05, 0.55, 1.35); tip.layers.set(1); g.add(tip)

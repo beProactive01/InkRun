@@ -1,10 +1,11 @@
-// Grand 8-Sector Watershed Open-World Architecture ("破空 · 断谷自由域").
+// Grand Watershed Open-World Architecture ("破空 · 断谷自由域").
 // 100% Grounded Engineering: Every bridge, outpost, lighthouse, waterfall, crystal, relay,
 // sea-arch, turbine, and dam bastion is mathematically anchored to terrainHeight/bedrock.
 // Zero floating rocks, zero floating cubes, zero floating neon planks!
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { WIND_COURSE } from './trials.js'
 import { spray } from './scenery.js'
 import { buildTerrain, terrainHeight, footprintMinY } from './terrain.js'
 
@@ -14,71 +15,76 @@ function signPow(a, p) { return Math.sign(a) * pow(abs(a), p) }
 
 export const REGIONS = [
   {
-    id: 'hub', code: 'HUB 00', zh: '浮空母舰 · 苍穹号', en: 'MOTHERPORT CARRIER',
+    id: 'hub', code: 'HUB 00', zh: '母舰 · 苍穹号', en: 'MOTHERPORT CARRIER',
     x: 0, y: 46, z: 175, r: 120, safe: true, fastTravel: [0, 58, 224],
-    radio: '苍穹号舰桥：「已进入母舰近防空域，整备组已接管补给，按 [G] 或 [F] 进入机库改装。」',
+    radio: '苍穹号舰桥：「欢迎回到母舰。按 [G] 打开机库，升级机架或更换武器。」',
   },
   {
     id: 'canyon', code: 'SECTOR 01', zh: '断谷水坝', en: 'CANYON DAM & RIVER',
     x: 0, y: 20, z: -195, r: 160, fastTravel: [0, 22, -26],
-    radio: '苍穹号舰桥：「断谷主航道敌情密集，东接沉没船坞，西通晶簇矿坑，优先拔除山脊中继塔。」',
+    radio: '苍穹号舰桥：「断谷水坝前有敌机巡逻。先摧毁山脊上的中继塔，再往东去旧船坞，或往西去水晶矿坑。」',
   },
   {
-    id: 'shipyard', code: 'SECTOR 02', zh: '沉没船坞', en: 'SUNKEN SHIPYARD COVE',
+    id: 'shipyard', code: 'SECTOR 02', zh: '旧船坞', en: 'SUNKEN SHIPYARD COVE',
     x: 290, y: 24, z: -145, r: 165, fastTravel: [215, 28, -125],
-    radio: '苍穹号舰桥：「东峡湾沉没船坞有神盾重装机驻守，切近身破盾或用散射/导弹瓦解护盾。」',
+    radio: '苍穹号舰桥：「旧船坞上空有支援机保护巡洋舰。先击落支援机，再集中火力打巡洋舰。」',
   },
   {
-    id: 'quarry', code: 'SECTOR 03', zh: '晶簇矿坑', en: 'CRYSTAL QUARRY CALDERA',
+    id: 'quarry', code: 'SECTOR 03', zh: '水晶矿坑', en: 'CRYSTAL QUARRY CALDERA',
     x: -295, y: 26, z: -165, r: 170, fastTravel: [-212, 32, -146],
-    radio: '苍穹号舰桥：「西侧晶簇矿坑地磁异常，拔除裂谷中继塔，顺手探索岩拱秘库回收晶核。」',
+    radio: '苍穹号舰桥：「水晶矿坑的中继塔就在裂谷里。西北边的石拱下还藏着晶核。」',
   },
   {
-    id: 'skyline', code: 'SECTOR 04', zh: '凌风古脊', en: 'WINDSPIRE ALPINE RIDGE',
+    id: 'skyline', code: 'SECTOR 04', zh: '风车山', en: 'WINDSPIRE ALPINE RIDGE',
     x: 0, y: 112, z: -372, r: 185, fastTravel: [112, 118, -340],
-    radio: '苍穹号舰桥：「已抵达凌风古脊高山天桥，当心高空游隼狙击机激光锁定，利用热风柱爬升！」',
+    radio: '苍穹号舰桥：「借上升气流飞到风车山的吊桥。留意风车之间的狙击机，看见激光就闪避。」',
   },
   {
-    id: 'reef', code: 'SECTOR 05', zh: '绯红峡礁', en: 'CRIMSON ARCH REEF',
+    id: 'reef', code: 'SECTOR 05', zh: '红礁湾', en: 'CRIMSON ARCH REEF',
     x: 275, y: 20, z: 150, r: 175, fastTravel: [192, 26, 128],
-    radio: '苍穹号舰桥：「东南海湾绯红峡礁暗礁密布，天然海蚀拱门与驱逐舰残骸间藏有黑匣子与穿拱竞速线。」',
+    radio: '苍穹号舰桥：「红礁湾的石拱下藏着黑匣子。想试试穿拱赛，可以从机库的竞速页出发。」',
   },
   {
-    id: 'highland', code: 'SECTOR 06', zh: '幽谷瀑布群', en: 'TWIN-FALLS HIGHLAND',
+    id: 'highland', code: 'SECTOR 06', zh: '双瀑谷', en: 'TWIN-FALLS HIGHLAND',
     x: -252, y: 48, z: 135, r: 165, fastTravel: [-202, 58, 118],
-    radio: '苍穹号舰桥：「西南高地悬湖养育着双瀑奇观，古水电遗迹顶部常有狙击哨戒，注意掩体机动。」',
+    radio: '苍穹号舰桥：「双瀑谷有重甲机和近战机把守。留出闪避空间，别被逼到山壁上。」',
   },
   {
-    id: 'citadel', code: 'SECTOR 07', zh: '北境巨坝要塞', en: 'ORBITAL CITADEL DAM',
+    id: 'citadel', code: 'SECTOR 07', zh: '北部大坝', en: 'ORBITAL CITADEL DAM',
     x: 0, y: 54, z: -655, r: 175, fastTravel: [0, 62, -525],
-    radio: '苍穹号舰桥：「北境巨坝轨道炮台近在咫尺！四座中继塔全部离线后全火突袭轨道守卫者！」',
+    radio: '苍穹号舰桥：「内湾的四座中继塔给北部大坝提供护盾。先摧毁这四座塔，再攻击大坝守卫。」',
   },
   {
-    id: 'archipelago', code: 'SECTOR 08', zh: '东海巨舰墓场', en: 'SHATTERED ARCHIPELAGO',
+    id: 'archipelago', code: 'SECTOR 08', zh: '东海沉船区', en: 'SHATTERED ARCHIPELAGO',
     x: 720, y: 32, z: -260, r: 240, fastTravel: [560, 44, -210],
-    radio: '苍穹号舰桥：「已进入东海巨舰墓场！前方 140 米级轨道战列舰残骸区有敌方旗舰编队巡弋。」',
+    radio: '苍穹号舰桥：「前方是东海沉船区。小心战舰残骸上方巡逻的东海巡洋舰。」',
   },
   {
-    id: 'badlands', code: 'SECTOR 09', zh: '西境黑曜断崖', en: 'OBSIDIAN RIFT BADLANDS',
+    id: 'badlands', code: 'SECTOR 09', zh: '西部断崖', en: 'OBSIDIAN RIFT BADLANDS',
     x: -690, y: 92, z: -480, r: 240, fastTravel: [-520, 98, -360],
-    radio: '苍穹号舰桥：「已抵达西境黑曜断崖高原！地势陡峭、雷达阵列林立，侦测到巨像攻城舰热源！」',
+    radio: '苍穹号舰桥：「西部断崖地势陡峭。沿雷达站向上飞，留意高处的断崖攻城舰。」',
   },
   {
-    id: 'trench', code: 'SECTOR 10', zh: '北境轨降裂谷', en: 'ORBITAL RING TRENCH',
+    id: 'trench', code: 'SECTOR 10', zh: '北部大裂谷', en: 'ORBITAL RING TRENCH',
     x: 340, y: 74, z: -1160, r: 240, fastTravel: [210, 82, -960],
-    radio: '苍穹号舰桥：「已越过北境巨坝进入轨降裂谷！空间电梯残环正被蜂群母舰舰队占据。」',
+    radio: '苍穹号舰桥：「越过大坝就是北部大裂谷。裂谷母舰守在断裂的巨环上空，小心它放出的无人机。」',
+  },
+  {
+    id: 'windfarm', code: 'SECTOR 11', zh: '海上风电场', en: 'TIDAL WIND FARM',
+    x: 715, y: 28, z: 175, r: 220, fastTravel: [700, 22, 370],
+    radio: '影隼-02：「海上风电场的赛道开放了。从机库的竞速页出发，穿过至少 6 个金色内圈并完赛，就能拿到精准奖励。」',
   },
 ]
 
 // 7 Grounded Regional Signal Relays (4 Act I Inner Basin + 3 Act II Outer Frontier!)
 export const RELAY_SITES = [
   { id: 'relay_canyon',      region: 'canyon',      act: 1, name: '断谷山脊中继塔', x: -16,  y: 23.0,  z: -165 },
-  { id: 'relay_shipyard',    region: 'shipyard',    act: 1, name: '船坞东岸中继塔', x: 328,  y: 27.6,  z: -148 },
-  { id: 'relay_quarry',      region: 'quarry',      act: 1, name: '矿坑裂谷中继塔', x: -308, y: 34.4,  z: -188 },
-  { id: 'relay_skyline',     region: 'skyline',     act: 1, name: '凌风天桥中继塔', x: 0,    y: 111.8, z: -372 },
-  { id: 'relay_archipelago', region: 'archipelago', act: 2, name: '巨舰墓场信号塔', x: 795,  y: 54.0,  z: -345, useTerrain: true, yOff: 14.5 },
-  { id: 'relay_badlands',    region: 'badlands',    act: 2, name: '黑曜断崖中继塔', x: -640, y: 102.0, z: -345, useTerrain: true, yOff: 14.5 },
-  { id: 'relay_trench',      region: 'trench',      act: 2, name: '轨降裂谷星环塔', x: 245,  y: 42.0,  z: -1020,useTerrain: true, yOff: 14.5 },
+  { id: 'relay_shipyard',    region: 'shipyard',    act: 1, name: '旧船坞东岸中继塔', x: 328,  y: 27.6,  z: -148 },
+  { id: 'relay_quarry',      region: 'quarry',      act: 1, name: '水晶矿坑中继塔', x: -308, y: 34.4,  z: -188 },
+  { id: 'relay_skyline',     region: 'skyline',     act: 1, name: '风车山吊桥中继塔', x: 0,    y: 111.8, z: -372 },
+  { id: 'relay_archipelago', region: 'archipelago', act: 2, name: '东海沉船区中继塔', x: 795,  y: 54.0,  z: -345, useTerrain: true, yOff: 14.5 },
+  { id: 'relay_badlands',    region: 'badlands',    act: 2, name: '西部断崖中继塔', x: -640, y: 102.0, z: -345, useTerrain: true, yOff: 14.5 },
+  { id: 'relay_trench',      region: 'trench',      act: 2, name: '北部大裂谷中继塔', x: 245,  y: 42.0,  z: -1020,useTerrain: true, yOff: 14.5 },
 ]
 
 // Grounded AA Flak Defense Turrets on Citadel Dam & Coastal Outposts
@@ -146,75 +152,76 @@ export const CACHE_SITES = [
 
 // Grounded Thermal Updraft Vent Chimneys (physical industrial wind-vents lifting players up to Windspire & Highland!)
 export const UPDRAFT_VENTS = [
-  { x: 64,   z: -328, topBoost: 118, r: 16, boostY: 52, label: '东崖热风柱' },
-  { x: -64,  z: -328, topBoost: 118, r: 16, boostY: 52, label: '西崖热风柱' },
+  { x: 64,   z: -328, topBoost: 118, r: 16, boostY: 52, label: '东崖上升气流' },
+  { x: -64,  z: -328, topBoost: 118, r: 16, boostY: 52, label: '西崖上升气流' },
   { x: 0,    z: -468, topBoost: 112, r: 18, boostY: 48, label: '北峡谷上升气流' },
-  { x: -145, z: 135,   topBoost: 68,  r: 16, boostY: 42, label: '双瀑热风柱' },
-  { x: 525,  z: -210,  topBoost: 86,  r: 18, boostY: 48, label: '东海断岛上升气流' },
-  { x: -455, z: -295,  topBoost: 126, r: 18, boostY: 56, label: '黑曜裂谷热风柱' },
-  { x: -705, z: -475,  topBoost: 146, r: 18, boostY: 58, label: '断崖高原主风井' },
-  { x: 165,  z: -885,  topBoost: 118, r: 18, boostY: 54, label: '北境冰峡上升气流' },
+  { x: -145, z: 135,   topBoost: 68,  r: 16, boostY: 42, label: '双瀑谷上升气流' },
+  { x: 525,  z: -210,  topBoost: 86,  r: 18, boostY: 48, label: '东海上升气流' },
+  { x: -455, z: -295,  topBoost: 126, r: 18, boostY: 56, label: '西部山谷上升气流' },
+  { x: -705, z: -475,  topBoost: 146, r: 18, boostY: 58, label: '西部断崖上升气流' },
+  { x: 165,  z: -885,  topBoost: 118, r: 18, boostY: 54, label: '北部冰峡上升气流' },
 ]
 
 // 7 Sector Sub-Bosses driving Act I (Chapters 1–4) & Act II Outer Frontier (Chapters 6–8)!
 export const SUB_BOSS_SITES = [
   {
     id: 'sub_canyon', chapter: 1, region: 'canyon', kind: 'vanguard',
-    name: '断谷铁隼 · 重甲统帅机', en: 'CANYON VANGUARD COMMANDER',
+    name: '断谷重甲机', en: 'CANYON VANGUARD COMMANDER',
     x: 0, y: 32, z: -260, hpBase: 115, scale: 2.55, rewardAlloy: 260, rewardCores: 3, xp: 240,
     needRelay: 'relay_canyon',
   },
   {
     id: 'sub_shipyard', chapter: 2, region: 'shipyard', kind: 'cruiser',
-    name: '深海利维坦 · 船坞重装战舰', en: 'LEVIATHAN SKY-DESTROYER',
+    name: '船坞巡洋舰', en: 'LEVIATHAN SKY-DESTROYER',
     x: 290, y: 52, z: -145, hpBase: 210, scale: 3.30, rewardAlloy: 380, rewardCores: 4, xp: 340,
     needRelay: 'relay_shipyard',
   },
   {
     id: 'sub_quarry', chapter: 3, region: 'quarry', kind: 'titan',
-    name: '晶核暴君 · 裂谷攻城巨舰', en: 'PRISM TYRANT DREADNOUGHT',
+    name: '矿坑攻城舰', en: 'PRISM TYRANT DREADNOUGHT',
     x: -295, y: 54, z: -165, hpBase: 235, scale: 3.35, rewardAlloy: 420, rewardCores: 5, xp: 380,
     needRelay: 'relay_quarry',
   },
   {
     id: 'sub_skyline', chapter: 4, region: 'skyline', kind: 'artillery_barge',
-    name: '苍穹鹰眼 · 凌风重炮旗舰', en: 'WINDSPIRE SIEGE FLAGSHIP',
+    name: '山顶重炮舰', en: 'WINDSPIRE SIEGE FLAGSHIP',
     x: 0, y: 146, z: -372, hpBase: 205, scale: 2.85, rewardAlloy: 480, rewardCores: 5, xp: 430,
     needRelay: 'relay_skyline',
   },
   {
     id: 'sub_archipelago', chapter: 6, region: 'archipelago', kind: 'cruiser',
-    name: '深渊无畏 · 东海残骸旗舰', en: 'ABYSSAL DREADNOUGHT FLAGSHIP',
+    name: '东海巡洋舰', en: 'ABYSSAL DREADNOUGHT FLAGSHIP',
     x: 725, y: 68, z: -255, hpBase: 255, scale: 3.55, rewardAlloy: 620, rewardCores: 7, xp: 560,
     needRelay: 'relay_archipelago',
   },
   {
     id: 'sub_badlands', chapter: 7, region: 'badlands', kind: 'titan',
-    name: '黑曜炎魔 · 断崖攻城巨像', en: 'OBSIDIAN INFERNO TITAN',
+    name: '断崖攻城舰', en: 'OBSIDIAN INFERNO TITAN',
     x: -690, y: 128, z: -480, hpBase: 275, scale: 3.60, rewardAlloy: 680, rewardCores: 8, xp: 620,
     needRelay: 'relay_badlands',
   },
   {
     id: 'sub_trench', chapter: 8, region: 'trench', kind: 'carrier',
-    name: '星环母皇 · 蜂群主宰母舰', en: 'ORBITAL QUEEN CARRIER',
+    name: '裂谷母舰', en: 'ORBITAL QUEEN CARRIER',
     x: 355, y: 92, z: -1165, hpBase: 295, scale: 3.65, rewardAlloy: 760, rewardCores: 9, xp: 700,
     needRelay: 'relay_trench',
   },
 ]
 
-// 7 Aerial Speed Ring Time-Trial Courses (Inner Basin + 3 Outer Frontier Courses!)
+// Aerial time trials
 export const TRIAL_COURSES = [
+  WIND_COURSE,
   {
     id: 'trial_canyon',
-    name: '断谷贴水极速赛',
+    name: '断谷贴水赛',
     en: 'CANYON SKIM RUN',
     region: 'canyon',
     parTime: 24,
     rewardAlloy: 180,
     rewardCores: 2,
     rings: [
-      [0, 11, -48],
-      [9, 13, -108],
+      [0, 12, -48],
+      [9, 16, -108],
       [-8, 12, -172],
       [6, 13, -238],
       [-5, 13, -310],
@@ -223,24 +230,24 @@ export const TRIAL_COURSES = [
   },
   {
     id: 'trial_reef',
-    name: '绯红峡礁穿拱赛',
+    name: '红礁湾穿拱赛',
     en: 'CRIMSON ARCH SLALOM',
     region: 'reef',
     parTime: 26,
     rewardAlloy: 220,
     rewardCores: 3,
     rings: [
-      [196, 14, 132],
-      [235, 10, 140],
-      [290, 10, 172],
-      [278, 18, 198],
-      [332, 10, 118],
-      [285, 22, 76],
+      [236, 14, 108],
+      [235, 7, 140],
+      [244, 22, 180],
+      [302, 33, 198],
+      [332, 8, 118],
+      [359, 22, 80],
     ],
   },
   {
     id: 'trial_skyline',
-    name: '凌风涡轮极限回环',
+    name: '风车山绕桥赛',
     en: 'WINDSPIRE TURBINE LOOP',
     region: 'skyline',
     parTime: 30,
@@ -248,9 +255,9 @@ export const TRIAL_COURSES = [
     rewardCores: 3,
     rings: [
       [112, 116, -346],
-      [65, 114, -372],
+      [65, 95, -358],
       [0, 92, -372],   // Dive cleanly UNDER the 104m suspension sky-bridge!
-      [-72, 118, -372],
+      [-72, 94, -389],
       [-150, 136, -392],
       [-60, 132, -412],
       [48, 126, -396],
@@ -258,7 +265,7 @@ export const TRIAL_COURSES = [
   },
   {
     id: 'trial_highland',
-    name: '幽谷双瀑俯冲赛',
+    name: '双瀑谷俯冲赛',
     en: 'TWIN-FALLS CLIFF DIVE',
     region: 'highland',
     parTime: 25,
@@ -267,62 +274,62 @@ export const TRIAL_COURSES = [
     rings: [
       [-262, 52, 102],
       [-232, 46, 122],
-      [-192, 44, 120],
-      [-152, 24, 122], // Plunge down the 38m Twin Waterfall!
-      [-126, 10, 142],
+      [-180, 61, 120],
+      [-149, 29, 106],
+      [-120, 11, 118],
       [-82, 14, 152],
-      [-24, 34, 158],  // Pull up toward Skyark Carrier!
+      [-30, 21, 158],
     ],
   },
   {
     id: 'trial_archipelago',
-    name: '东海穿拱掠舰赛',
+    name: '东海沉船障碍赛',
     en: 'ARCHIPELAGO WRECK RUN',
     region: 'archipelago',
     parTime: 32,
     rewardAlloy: 380,
     rewardCores: 4,
     rings: [
-      [475, 16, -185],
-      [560, 22, -210],
-      [635, 32, -185],
+      [475, 48, -185],
+      [555, 39, -170],
+      [656, 69, -210],
       [670, 18, -110],
-      [725, 42, -255],
-      [795, 58, -345],
-      [840, 20, -195],
+      [719, 56, -247],
+      [829, 80, -334],
+      [840, 16, -195],
     ],
   },
   {
     id: 'trial_badlands',
-    name: '黑曜裂谷穿环赛',
+    name: '西部断崖穿环赛',
     en: 'OBSIDIAN RIFT SLALOM',
     region: 'badlands',
     parTime: 30,
     rewardAlloy: 420,
     rewardCores: 5,
     rings: [
-      [-455, 62, -285],
+      [-462, 90, -333],
       [-520, 96, -360],
       [-585, 74, -410],
-      [-640, 112, -345],
-      [-715, 86, -535],
-      [-790, 134, -560],
+      [-611, 148, -346],
+      [-711, 133, -540],
+      [-790, 134, -544],
     ],
   },
   {
     id: 'trial_trench',
-    name: '轨降星环极速突防',
+    name: '北部大裂谷冲刺赛',
     en: 'ORBITAL TRENCH RUN',
     region: 'trench',
     parTime: 31,
     rewardAlloy: 460,
     rewardCores: 5,
     rings: [
-      [120, 56, -840],
-      [185, 62, -945],
-      [245, 52, -1020],
-      [300, 48, -1095],
-      [355, 58, -1165],
+      [149, 63, -802],
+      [234, 70, -945],
+      [245, 80, -1020],
+      [300, 82, -1095],
+      [341, 81, -1165],
       [455, 66, -1285],
     ],
   },
@@ -778,37 +785,64 @@ export function buildSandboxWorld(scene, mats, time) {
     spray(scene, x + sin(rotY) * (plungeDist * 0.92), z + cos(rotY) * (plungeDist * 0.92), time)
   }
 
-  // Animated Spinning Giant Alpine Wind Turbine (grounded pedestal + rotating rotor!)
-  function windTurbine(x, z, towerH = 44, rotY = 0) {
-    const baseY = max(10, terrainHeight(x, z))
+  // All rotors share a single mesh and local collision tree. Cross-sections
+  // taper into swept, striped tips so the blade angle reads against the sky.
+  function rotorTemplate() {
+    const hub = new T.Group()
+    cyl(hub, ink, 0, 0, -0.35, 1.7, 1.5, 1.7, 10).rotation.x = PI / 2
+    cyl(hub, coral, 0, 0, 1, 0.55, 2.1, 1.75, 10).rotation.x = PI / 2
+    const profile = [
+      // radius, chord, sweep, thickness, paint
+      [0.6, 1.4, 0, 0.78, slate], [3.6, 1.7, 0, 0.7, white],
+      [7.0, 3.4, -0.74, 0.62, white], [21.8, 1.65, -0.18, 0.38, coral],
+      [23.4, 1.46, -0.1, 0.33, white], [24.6, 1.28, 0.1, 0.29, coral],
+      [27, 0.5, 0.7, 0.2],
+    ]
+    for (let b = 0; b < 3; b++) {
+      const arm = group(hub)
+      arm.rotation.z = b * (2 * PI / 3)
+      for (let j = 0; j < profile.length - 1; j++) {
+        const g = new T.BoxGeometry(), a = g.attributes.position
+        for (let i = 0; i < a.count; i++) {
+          const [r, chord, sweep, depth] = profile[j + (a.getY(i) > 0 ? 1 : 0)]
+          a.setXYZ(i, sweep + a.getX(i) * chord, r, depth * (a.getZ(i) + a.getX(i) * 0.48))
+        }
+        g.computeVertexNormals()
+        mesh(arm, g, profile[j][4])
+      }
+    }
+    batchGroup(hub)
+    const rotor = hub.children[0]
+    rotor.userData.windRotor = true
+    return rotor
+  }
+  const rotorMesh = rotorTemplate()
+  function windTurbine(x, z, towerH = 44, rotY = 0, farm = null) {
+    const baseY = max(farm ? 4 : 10, terrainHeight(x, z))
     const botY = footprintMinY(x, z, 7) - 5.0
     const plinthH = max(8, baseY - botY)
-    const root = group(scene, x, baseY, z)
+    const root = group(farm || scene, x, baseY, z)
     root.rotation.y = rotY
     // Grounded concrete foundation + tapered mast
     cyl(root, concrete, 0, -plinthH * 0.5 + 1.5, 0, 4.8, plinthH + 3, 6.2, 10)
-    cyl(root, ink, 0, 2.0, 0, 4.6, 1.0, 5.0, 10)
+    cyl(root, ink, 0, 3.1, 0, 5.6, 0.65, 5.6, 10)
     cyl(root, white, 0, towerH * 0.5 + 2.0, 0, 1.35, towerH, 2.9, 10)
-    cyl(root, crimson, 0, towerH * 0.72 + 2.0, 0, 1.85, 3.6, 2.05, 10)
+    cyl(root, farm ? teal : crimson, 0, towerH * 0.72 + 2.0, 0, 1.85, 3.6, 2.05, 10)
+    if (farm) {
+      cyl(root, gold, 0, 3.6, 0, 5.65, 0.38, 5.65, 10)
+      cyl(root, coral, 0, 7, 0, 2.85, 6.6, 3.15, 10)
+      box(root, ink, 0, 5.65, 3.09, 1.45, 3.7, 0.45)
+      box(root, cyan, 0, 8.15, 3.02, 1.85, 0.55, 0.6)
+    }
     // Nacelle housing
     box(root, slate, 0, towerH + 2.8, -1.2, 3.8, 3.6, 8.8, 0.3)
     box(root, gold, 0, towerH + 4.8, -1.2, 4.0, 0.5, 7.6)
     box(root, cyan, 0, towerH + 2.8, -5.7, 2.2, 1.4, 0.3)
-    batchGroup(root)
+    if (!farm) batchGroup(root)
 
-    // Animated Rotor Hub + 3 Sleek Swept Wind Blades (separate animated group!)
     const rotor = group(scene, x, baseY + towerH + 2.8, z)
     rotor.rotation.y = rotY
-    const hub = group(rotor, 0, 0, 3.6)
-    cyl(hub, crimson, 0, 0, 0.5, 0.6, 2.4, 1.6, 10).rotation.x = PI / 2
-    for (let b = 0; b < 3; b++) {
-      const arm = group(hub, 0, 0, 0)
-      arm.rotation.z = b * (2 * PI / 3)
-      box(arm, white, 0, 12.5, 0, 1.65, 24.0, 0.38)
-      box(arm, crimson, 0, 21.8, 0.04, 1.15, 5.2, 0.42)
-      box(arm, ink, 0, 12.5, -0.22, 0.45, 22.0, 0.14)
-    }
-    batchGroup(hub)
+    const hub = add(rotor, rotorMesh.clone(), 0, 0, 3.8)
     turbines.push({ hub, speed: 0.72 + rnd() * 0.32, phase: rnd() * 6.28 })
   }
 
@@ -1545,7 +1579,6 @@ export function buildSandboxWorld(scene, mats, time) {
   slab(768, -210, -10, 38, 15, 14, 1, 2)
   coastalLighthouse(frontierGroup, 635, -185)
   highlandOutpost(frontierGroup, 795, -345, cyan)
-  highlandOutpost(frontierGroup, 745, 255, coral)
   for (const [cx, cz, rot] of [[625, -172, 0.4], [782, -332, -0.6], [608, -482, 1.1]]) {
     const cy = max(2, terrainHeight(cx, cz))
     gantryCrane(frontierGroup, cx, cy, cz, rot)
@@ -1634,6 +1667,77 @@ export function buildSandboxWorld(scene, mats, time) {
 
   flushRock()
   batchGroup(frontierGroup)
+
+  // SECTOR 11 · 潮鸣风场. One local batch for the stationary infrastructure.
+  // The eight spinning rotors stay independent of the bridge and its piers.
+  const farm = group(scene)
+  for (const turbine of [
+    [648, 289, 36, 0.30], [757, 300, 38, -0.24],
+    [618, 230, 44, 0.22], [865, 295, 52, -0.18],
+    [652, 119, 39, 0.25], [812, 99, 44, -0.28],
+    [632, 27, 36, 0.17], [776, 29, 35, -0.25],
+  ]) windTurbine(...turbine, farm)
+  highlandOutpost(farm, 809, 265, coral)
+
+  // Cable-stayed power viaduct. Both ends terminate in substations on
+  // the headlands. The underside sits 25 m above the high gate.
+  const span = group(farm, 748, 0, 174)
+  box(span, darkSteel, 0, 58, 0, 216, 2.8, 8.6)
+  box(span, concrete, 0, 59.6, 0, 216, 0.6, 9.4)
+  for (const side of [-1, 1]) {
+    const foot = 108 * side, pier = 55 * side
+    const bottom = footprintMinY(748 + foot, 174, 11) - 5
+    box(span, concrete, foot, (bottom + 60) / 2, 0, 20, 60 - bottom, 21)
+    louverFacade(span, foot, 64, 0, 17, 8, 15, teal)
+    box(span, coral, 0, 58.8, side * 4.4, 215, 1.25, 0.45)
+    box(span, gold, 0, 59.94, side * 3.5, 214, 0.1, 0.28)
+    cyl(span, concrete, pier, 0, 0, 7, 26, 9, 8)
+    cyl(span, ink, pier, 13, 0, 7.4, 1.8, 7.4, 8)
+    box(span, slate, pier, 35, 0, 8, 44, 10)
+    box(span, white, pier, 35, 5, 5.8, 43, 0.65)
+    for (let i = 0; i < 3; i++) {
+      box(span, coral, pier, 21 + i * 6, 5.4, 5.9, 2.25, 0.4).rotation.z = -side * 0.42
+    }
+    // Outward rake at the pylon tips, with a fan of stays on each face.
+    for (const face of [-1, 1]) {
+      const pylon = group(span, pier, 58, face * 4.3)
+      pylon.rotation.z = -side * 0.23
+      box(pylon, white, 0, 19, 0, 3.9, 41, 2.6)
+      box(pylon, coral, 0, 38.5, 0, 4, 5.6, 2.7)
+      box(pylon, cyan, 0, 41.4, 0, 1.75, 0.55, 1.55)
+      for (let i = 1; i <= 5; i++) {
+        const h = 16 + i * 4
+        for (const sign of [-1, 1]) {
+          const start = side * h * sin(0.23), end = sign * i * 9.4
+          const dy = h * cos(0.23) - 1.5
+          const stay = box(span, ink, pier + (start + end) / 2, 59.5 + dy / 2, face * 4.3,
+            hypot(end - start, dy), 0.36, 0.36)
+          stay.rotation.z = atan2(-dy, end - start)
+        }
+      }
+    }
+  }
+
+  // Rough skerries and paired port/starboard daymarks flank the two bends.
+  for (const [x, z, h, r] of [
+    [650, 332, 9, 11], [639, 320, 17, 14], [752, 252, 7, 9],
+    [687, 141, 19, 10], [673, 139, 28, 10], [682, 125, 12, 7],
+    [779, 85, 16, 11], [788, 71, 24, 9], [767, 74, 7, 7],
+    [655, 13, 15, 8], [643, -1, 10, 13],
+  ]) slab(x, z, -12, h + 12, r, r * 0.87, 1, h > 12 ? 2 : 1)
+  flushRock()
+  for (const [x, z] of [[700, 336], [740, 127], [715, -12]]) {
+    for (const sign of [-1, 1]) {
+      const marker = group(farm, x + sign * 31, 0, z)
+      const signal = sign < 0 ? coral : teal
+      cyl(marker, slate, 0, -5, 0, 3.1, 15, 4.4, 8)
+      cyl(marker, signal, 0, 5.5, 0, 1.25, 6.5, 2.3, 8)
+      cyl(marker, white, 0, 6.2, 0, 1.65, 1.75, 1.94, 8)
+      cyl(marker, ink, 0, 9, 0, 2.1, 0.75, 2.1, 8)
+      cyl(marker, sign < 0 ? gold : cyan, 0, 10, 0, 0.82, 1.6, 1.24, 8)
+    }
+  }
+  batchGroup(farm)
 
   // ============================================================================
   // CINEMA GLSL HEXAGONAL ENERGY SHIELD DOME over Orbital Citadel Dam

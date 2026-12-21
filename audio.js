@@ -5,8 +5,176 @@
 import commsURL from './comms.mp3?inline'
 import bgmURL from './bgm.mp3?inline'
 import COMMS_MAP from './comms.json'
+import { createInstanceMusic } from './instance-music.js'
 
 const { max, min, random, pow } = Math
+
+// Sucker pops travel down the arm. The hull rings only on a real snag,
+// so the pilot can hear the difference between a miss and an opening.
+function squidSample(ctx, cue) {
+  const sr = 24000
+  const length = { windup:1, lash:.36, snag:.72, ink:.83, fall:1.14 }[cue]
+  if (!Number.isFinite(length)) return
+  const clip = ctx.createBuffer(1, Math.round(sr*length), sr)
+  const data = clip.getChannelData(0)
+  let seed = 1237
+  function sound(at, duration, from, to, gain, grit = 0, attack = .004) {
+    const start = Math.round(at*sr), count = min(data.length-start,Math.round(duration*sr))
+    const rise = 1/(sr*attack), decay = 1/(1-attack/duration)
+    const step = 2*Math.PI/sr*from, delta = 2*Math.PI/sr*(to-from)
+    let phase = 0, water = 0
+    for (let i=0; i<count; i++) {
+      const x = i/count
+      phase += step + delta*x
+      if (grit) {
+        seed = Math.imul(seed,1664525)+1013904223 | 0
+        water += (.18-.13*x)*(seed/2147483648-water)
+      }
+      const env = min(i*rise, (1-x)*decay)
+      data[start+i] += env*env * (gain*Math.sin(phase) + grit*water)
+    }
+  }
+  if (cue === 'windup') {
+    sound(0,1,82,181,.091,.12,.83)
+    sound(.1,.9,171,362,.049,0,.71)
+    for (const t of [0,.27,.48,.65,.78,.88,.95]) {
+      sound(t,.088,308+180*t,609+410*t,.065+t*.023,.059)
+    }
+  } else if (cue === 'lash') {
+    sound(0,.24,440,102,.069,.44,.048)
+    sound(.055,.30,132,39,.171,.14)
+  } else if (cue === 'snag') {
+    sound(0,.31,87,61,.142,.28)
+    for (const [at,level] of [[0,1],[.098,.47],[.23,.24]]) {
+      sound(at,.49,278,275,.119*level)
+      sound(at,.27,733,720,.072*level)
+      sound(at,.18,1216,1211,.046*level)
+    }
+  } else if (cue === 'ink') {
+    sound(0,.81,91,44,.064,.29,.157)
+    for (let i=0; i<20; i++) {
+      const pitch = 375+218*Math.sin(i*14.92)
+      sound(.031*i+.02,.071,pitch,pitch*1.92,.056-.0017*i,.029)
+    }
+  } else {
+    sound(0,1.09,177,44,.132,.18,.127)
+    sound(.08,.86,251,68,.065,0,.134)
+    sound(.28,.86,83,29,.105,.12,.21)
+  }
+  return clip
+}
+
+// Render each gesture once, on first use. A handful of overlapping stones
+// or shell plates then costs just one source, even for the full tail rattle.
+function scorpionSample(ctx, cue) {
+  const sr = 24000
+  const duration = { step:.18, windup:1.5, shoot:.34, raise:1.1, claw:.42, crack:.57, fall:1.08 }[cue]
+  if (!Number.isFinite(duration)) return
+  const clip = ctx.createBuffer(1, Math.ceil(duration * sr), sr)
+  const data = clip.getChannelData(0)
+  let seed = 459
+  const noise = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2147483648) - 1
+  // A dry tick followed by a pair of inharmonic, rapidly damped shell modes.
+  function tap(at, pitch, length, gain) {
+    const start = Math.round(sr * at), n = min(Math.round(sr * length), data.length - start)
+    const w = 2 * Math.PI * pitch / sr
+    for (let i = 0; i < n; i++) {
+      const x = i / n, wave = w * i
+      const square = (1-x)*(1-x), body = square*square, edge = body*body
+      const modes = Math.sin(wave) + .47 * Math.sin(wave * 2.61)
+      data[start + i] += gain * min(1, i/24) * body * (modes + 2 * noise() * edge*edge)
+    }
+  }
+  if (cue === 'windup' || cue === 'raise') {
+    // Tail segments lock one at a time over a rising vent of hot air.
+    // The two pincers scrape much lower, ratcheting apart in pairs.
+    const tail = cue === 'windup'
+    const ticks = tail ? [0,.35,.63,.86,1.05,1.2,1.31,1.39] : [0,.066,.42,.48,.84,.90]
+    ticks.forEach((t,i) => tap(t, tail ? 380+85*i : 320-17*i, .16, .065+i*.007))
+    let phase = 0, air = 0
+    for (let i = 0; i < data.length; i++) {
+      const x = i / data.length
+      phase += 2*Math.PI/sr * (tail ? 189+357*x*x : 117+21*Math.sin(15*x))
+      air += (.12+.31*x) * (noise()-air)
+      const rasp = Math.sin(phase + (tail ? .46 : 1.9)*Math.sin(phase*.57))
+      const pulse = 1 + .26*Math.sin((tail ? 21 : 56)*x*(1+x))
+      data[i] += min(1,x*10,(1-x)*15) * (.22+.78*x) * pulse * (.068*rasp + .13*air)
+    }
+  } else if (cue === 'step') {
+    tap(0,207,.145,.092)
+    tap(.032,1088,.06,.038)
+    tap(.071,693,.085,.045)
+  } else if (cue === 'shoot' || cue === 'fall') {
+    const shot = cue === 'shoot'
+    let air = 0
+    for (let i = 0; i < data.length; i++) {
+      const x = i/data.length
+      air += (shot ? .53 : .13) * (noise()-air)
+      const drop = Math.sin(2*Math.PI*duration*x*(shot ? 243-108*x : 92-33*x))
+      data[i] = (.23*air + .138*drop) * min(1,i/88) * (1-x)**3
+    }
+    if (shot) tap(.008,821,.14,.11)
+    else {
+      tap(.21,74,.75,.21)
+      tap(.52,109,.35,.11)
+      for (let i=0; i<12; i++) tap(.24+.064*i,610-31*i,.13,.084*(1-i/12))
+    }
+  } else if (cue === 'claw') {
+    tap(0,246,.24,.19)
+    tap(.037,119,.37,.23)
+    tap(.054,732,.13,.122)
+  } else if (cue === 'crack') {
+    tap(0,429,.22,.188)
+    tap(.053,235,.28,.139)
+    for (const t of [.04,.12,.165,.262,.38,.45]) tap(t,1330+518*noise(),.12,.112*(1-t*1.8))
+  }
+  return clip
+}
+
+// One short mono buffer per cargo event. The latch and winch can fire
+// together. The armour-piercing reward answers the softer pickup chime.
+function tugSample(ctx, cue) {
+  const sr = 24000
+  const duration = { lock:.19, drop:.42, caught:.24, reverse:.56 }[cue]
+  if (!Number.isFinite(duration)) return
+  const clip = ctx.createBuffer(1, Math.round(sr * duration), sr)
+  const pcm = clip.getChannelData(0)
+  function ring(at, pitch, length, gain) {
+    const start = Math.round(at*sr), count = Math.round(length*sr)
+    const step = 2*Math.PI*pitch/sr
+    for (let i=0; i<count; i++) {
+      const decay = 1-i/count
+      pcm[start+i] += gain * min(1,i/48) * decay*decay * Math.sin(step*i)
+    }
+  }
+  if (cue === 'lock') {
+    // Spring release followed by the latch rebounding against the shackle.
+    ring(0, 713, .13, .077)
+    ring(0, 2164, .074, .065)
+    ring(0, 3887, .031, .043)
+    ring(.045, 322, .145, .093)
+    ring(.045, 1572, .063, .047)
+  } else if (cue === 'drop') {
+    ring(0, 143, .106, .082)
+    let phase = 0
+    for (let i=0; i<pcm.length; i++) {
+      const x = i/pcm.length
+      phase += 2*Math.PI/sr * (82+149*x*(2-x))
+      const motor = Math.sin(phase) + .51*Math.sin(phase*3.06) + .26*Math.sin(phase*7)
+      pcm[i] += .053 * motor * min(1, x*13, (1-x)*1.9) * (.85+.15*Math.cos(phase*.27))
+    }
+  } else if (cue === 'caught') {
+    ring(0, 329.63, .24, .069)
+    ring(.015, 659.26, .184, .062)
+    ring(.015, 1318.5, .082, .018)
+  } else {
+    ring(.102, 392, .22, .074)
+    ring(.181, 493.88, .202, .081)
+    ring(.26, 659.26, .30, .098)
+    ring(.26, 987.77, .24, .043)
+  }
+  return clip
+}
 
 export function createAudio() {
   let ctx = null
@@ -14,6 +182,11 @@ export function createAudio() {
   let noiseBuf = null, darkNoiseBuf = null, snapBuf = null, explBufs = [], gunBufs = [], heavyGunBufs = [], hitBufs = [], driveCurve = null, hardCurve = null
   let commsBuffer = null, commsLoading = false, activeVoice = null, activeStatic = null
   let bgmBuffer = null, bgmLoading = false, bgmSource = null
+  let overworldBus = null, instanceMusic = null, scoreId = null, scorePhase = null
+  let bridgeSound = null
+  const scorpion = encounterSound('forge','quarry',scorpionSample)
+  const squid = encounterSound('archive','wreck',squidSample)
+  const tugClips = new Map(), tugVoices = new Map()
   let muted = false, bgmEnabled = true, wasBoosting = false, lastExplodeTime = -99
   let combatPulseNext = 0, combatStep = 0
   let volMaster = 0.94, volSfx = 1.0, volBgm = 1.0, volRadio = 1.0
@@ -92,6 +265,10 @@ export function createAudio() {
     bgmBus = ctx.createGain()
     bgmBus.gain.value = bgmEnabled ? 0.32 * volBgm : 0
     bgmBus.connect(comp)
+    overworldBus = ctx.createGain()
+    overworldBus.gain.value = scoreId ? 0 : 1
+    overworldBus.connect(bgmBus)
+    if (scoreId) playInstanceScore()
 
     // Radio voice bus (crisp bridge comms cut-through)
     radioBus = ctx.createGain()
@@ -369,13 +546,145 @@ export function createAudio() {
     const src = ctx.createBufferSource()
     src.buffer = bgmBuffer
     src.loop = true
-    src.connect(bgmBus)
+    src.connect(overworldBus)
     src.start(0)
     bgmSource = src
   }
 
+  // All scores pass through the same music fader and radio ducking as the
+  // overworld track. Keep that loop running silently so returning is seamless.
+  function playInstanceScore() {
+    if (!instanceMusic && scoreId) instanceMusic = createInstanceMusic(ctx, bgmBus)
+    overworldBus.gain.setTargetAtTime(scoreId ? 0 : 1, ctx.currentTime, scoreId ? 0.16 : 0.35)
+    instanceMusic?.(scoreId, scorePhase)
+  }
+
+  function setInstanceScore(id, phase = 'explore') {
+    const next = id === 'archive' || id === 'forge' || id === 'pass' ? id : null
+    if (scoreId === next && (!next || phase === scorePhase)) return
+    // The last ring starts the next scene in the same frame. Let its signal
+    // finish across that cut, but cancel queued notes on pause, loss or exit.
+    if (next !== 'pass' || phase === 'pause' || phase === 'defeat') stopBridgeSound()
+    if (next !== 'forge' || phase !== 'quarry') scorpion.stop(next === 'forge' && phase === 'journey')
+    if (next !== 'archive' || phase !== 'wreck') squid.stop(next === 'archive' && phase === 'journey')
+    if (next !== scoreId || phase === 'pause' || phase === 'defeat') stopTugs()
+    if (next && !scoreId) stopVoice()
+    scoreId = next
+    scorePhase = next ? phase : null
+    if (ctx) playInstanceScore()
+  }
+
   function ready() {
     return ctx && !muted
+  }
+
+  function silenceTug({src, gain}) {
+    gain.setTargetAtTime(0, ctx.currentTime, .005)
+    src.stop(ctx.currentTime+.034)
+  }
+
+  function stopTugs() {
+    tugVoices.forEach(silenceTug)
+    tugVoices.clear()
+  }
+
+  function tug(cue) {
+    if (!ready() || !scoreId || scorePhase === 'pause' || scorePhase === 'defeat') return
+    // A quick second lock should still be audible. Collapse same-frame hits.
+    const previous = tugVoices.get(cue)
+    if (previous && ctx.currentTime - previous.start < .06) return
+    if (previous) silenceTug(previous)
+    if (!tugClips.has(cue)) {
+      const clip = tugSample(ctx, cue)
+      if (!clip) return
+      tugClips.set(cue, clip)
+    }
+    const src = ctx.createBufferSource(), level = ctx.createGain()
+    src.buffer = tugClips.get(cue)
+    tugVoices.set(cue, {src, gain:level.gain, start:ctx.currentTime})
+    src.onended = () => { if (tugVoices.get(cue)?.src === src) tugVoices.delete(cue) }
+    src.connect(level).connect(sfxBus)
+    src.start()
+  }
+
+  // Combat and the hangar preview use the same samples. Keep each
+  // encounter's pending gestures and rate limits independent.
+  function encounterSound(id, phase, sample) {
+    const clips = new Map(), voices = new Set(), nextCue = new Map()
+    function stop(finishFall = false) {
+      for (const sound of voices) {
+        if (finishFall && sound.cue === 'fall') continue
+        const now = ctx.currentTime
+        sound.gain.setTargetAtTime(0, now, .005)
+        sound.src.stop(now+.034)
+        voices.delete(sound)
+      }
+      nextCue.clear()
+    }
+    function play(cue, preview = false) {
+      if (cue === 'stop') return stop()
+      if (!ready() || (preview ? scoreId : scoreId !== id || scorePhase !== phase)) return
+      const now = ctx.currentTime
+      if (now < nextCue.get(cue)) return
+      if (!clips.has(cue)) {
+        const clip = sample(ctx, cue)
+        if (!clip) return
+        clips.set(cue, clip)
+      }
+      if (cue === 'fall' || cue === 'crack' || cue === 'lash' || cue === 'snag') stop()
+      nextCue.set(cue, now + (cue === 'step' ? .12 : cue === 'shoot' ? .07 : .28))
+      const src = ctx.createBufferSource(), level = ctx.createGain()
+      src.buffer = clips.get(cue)
+      if (cue === 'step' || cue === 'shoot') src.playbackRate.value = .94 + random()*.12
+      const sound = {src, gain:level.gain, cue}
+      voices.add(sound)
+      src.onended = () => voices.delete(sound)
+      src.connect(level).connect(sfxBus)
+      src.start()
+    }
+    return {play,stop}
+  }
+
+  function stopBridgeSound() {
+    if (!bridgeSound) return
+    const { voice, level } = bridgeSound, now = ctx.currentTime
+    level.cancelAndHoldAtTime(now)
+    level.setTargetAtTime(0, now, .006)
+    voice.stop(now + .045)
+    bridgeSound = null
+  }
+
+  // Short rising confirmations under the span. Once power is restored the
+  // bridge repeats the score's F# F# B call on the independent effects bus.
+  function bridgeSignal(index) {
+    if (!ready() || scoreId !== 'pass' || scorePhase === 'pause' || scorePhase === 'defeat') return
+    stopBridgeSound()
+    const voice = ctx.createOscillator(), amp = ctx.createGain(), level = amp.gain
+    voice.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(4), Float32Array.of(0, 1, .18, .042)))
+    const pitch = [59, 62, 64, 66, 69, 71][index]
+    const whistle = index==='whistle'
+    const phrase = whistle ? [[0,.26,83],[.42,.37,86]] : pitch ? [[0, .21, pitch]] : [[0, .15, 66], [.24, .15, 66], [.59, .52, 71]]
+    const now = ctx.currentTime
+    let end
+    for (const [offset, duration, key] of phrase) {
+      const at = now + offset
+      end = at + duration
+      const hz=440 * 2 ** ((key - 69) / 12)
+      voice.frequency.setValueAtTime(whistle ? hz*.92 : hz, at)
+      if(whistle){
+        voice.frequency.exponentialRampToValueAtTime(hz,at+.047)
+        voice.frequency.exponentialRampToValueAtTime(hz*.989,end)
+      }
+      level.setValueAtTime(0, at)
+      level.linearRampToValueAtTime(whistle ? .082 : pitch ? .108 : .142, at + (whistle?.048:.012))
+      level.linearRampToValueAtTime(.065, at + duration * .52)
+      level.exponentialRampToValueAtTime(.0001, end)
+    }
+    bridgeSound = { voice, level }
+    voice.onended = () => { if (bridgeSound?.voice === voice) bridgeSound = null }
+    voice.connect(amp).connect(sfxBus)
+    voice.start(now)
+    voice.stop(end + .01)
   }
 
   // Helper: play a physical pre-synthesized acoustic buffer with clean filtering
@@ -524,6 +833,7 @@ export function createAudio() {
   }
 
   function playVoice(clipId) {
+    if (scoreId) return 0
     if (!ctx) init()
     if (!ctx || muted) return 0
     const entry = COMMS_MAP[clipId]
@@ -544,10 +854,10 @@ export function createAudio() {
 
     // Smoothly duck SFX and BGM while commander speaks
     sfxBus.gain.cancelScheduledValues(now)
-    sfxBus.gain.setTargetAtTime(0.64, now, 0.06)
+    sfxBus.gain.setTargetAtTime(0.64 * volSfx, now, 0.06)
     if (bgmBus && bgmEnabled) {
       bgmBus.gain.cancelScheduledValues(now)
-      bgmBus.gain.setTargetAtTime(0.12, now, 0.08)
+      bgmBus.gain.setTargetAtTime(0.12 * volBgm, now, 0.08)
     }
 
     const st = ctx.createBufferSource()
@@ -579,10 +889,10 @@ export function createAudio() {
         if (ctx) {
           const tEnd = ctx.currentTime
           sfxBus.gain.cancelScheduledValues(tEnd)
-          sfxBus.gain.setTargetAtTime(1.0, tEnd, 0.18)
+          sfxBus.gain.setTargetAtTime(volSfx, tEnd, 0.18)
           if (bgmBus && bgmEnabled) {
             bgmBus.gain.cancelScheduledValues(tEnd)
-            bgmBus.gain.setTargetAtTime(0.32, tEnd, 0.25)
+            bgmBus.gain.setTargetAtTime(0.32 * volBgm, tEnd, 0.25)
           }
           squelchClick(false)
         }
@@ -621,10 +931,10 @@ export function createAudio() {
       rainFilter.frequency.setTargetAtTime(rainAmt > 0.3 ? 2100 : 1200, now, 0.25)
     }
     if (bgmBus && bgmEnabled && !activeVoice) {
-      bgmBus.gain.setTargetAtTime(muted ? 0 : (highIntensity ? 0.42 : 0.32) * volBgm, now, 0.35)
+      bgmBus.gain.setTargetAtTime(muted ? 0 : (highIntensity && !scoreId ? 0.42 : 0.32) * volBgm, now, 0.35)
     }
     // Dynamic Adaptive Combat Taiko / Sub-Percussion Pulse (clean muffled war-drum, ZERO raw sawtooth!)
-    if (highIntensity && activeNow && bgmEnabled && !muted && !activeVoice && volBgm > 0.05) {
+    if (!scoreId && highIntensity && activeNow && bgmEnabled && !muted && !activeVoice && volBgm > 0.05) {
       if (now >= combatPulseNext) {
         combatPulseNext = max(now + 0.11, combatPulseNext + 0.234) // ~128 BPM eighth-note drive
         const st = combatStep++ % 8
@@ -671,11 +981,40 @@ export function createAudio() {
 
   return {
     init,
+    setInstanceScore,
+    bridgeSignal,
+    scorpion:scorpion.play,
+    squid:squid.play,
+    tug,
+    creature(id,large,action){
+      if(!ready())return
+      const fall=action==='fall',call=action==='call'
+      const fire=id==='forge',snow=id==='pass'
+      const f=(fire?138:snow?1170:480)*(large?.58:1)
+      const dur=(fall?.68:call?.79:.32)*(large?1:.71)
+      const now=ctx.currentTime
+      const volume=large?.076:.042
+      noiseHit(dur,fire?550:1750,fire?123:440,volume*1.5,'bandpass',1.24,fire,.22)
+      if(large)subDrop(93,32,dur,.081)
+      for(const harmonic of [1,fire?1.51:snow?2.03:1.34]){
+        const o=ctx.createOscillator(), g=ctx.createGain()
+        o.type=fire?'triangle':'sine'
+        const root=f*harmonic
+        o.frequency.setValueAtTime(root,now)
+        o.frequency.exponentialRampToValueAtTime(root*(fall?.76:call?1.68:1.18),now+dur*.44)
+        o.frequency.exponentialRampToValueAtTime(root*(fall?.34:call?1.18:.62),now+dur)
+        g.gain.setValueAtTime(.0001,now)
+        g.gain.linearRampToValueAtTime(volume/harmonic,now+.054)
+        g.gain.exponentialRampToValueAtTime(.0001,now+dur)
+        o.connect(g).connect(sfxBus)
+        o.start(now);o.stop(now+dur+.01)
+      }
+    },
     isMuted: () => muted,
     toggleMute() {
       muted = !muted
       if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : volMaster, ctx.currentTime, 0.03)
-      if (muted) stopVoice()
+      if (muted) { stopVoice(); scorpion.stop(); squid.stop(); stopTugs() }
       else if (bgmBuffer && !bgmSource && bgmEnabled) startBgm()
       return muted
     },
@@ -693,13 +1032,33 @@ export function createAudio() {
       if (!ctx) return
       const now = ctx.currentTime
       if (master && !muted) master.gain.setTargetAtTime(volMaster, now, 0.04)
-      if (sfxBus && !activeVoice) sfxBus.gain.setTargetAtTime(volSfx, now, 0.04)
-      if (bgmBus && bgmEnabled && !activeVoice) bgmBus.gain.setTargetAtTime(0.32 * volBgm, now, 0.06)
+      if (sfxBus) sfxBus.gain.setTargetAtTime((activeVoice ? 0.64 : 1) * volSfx, now, 0.04)
+      if (bgmBus && bgmEnabled) bgmBus.gain.setTargetAtTime((activeVoice ? 0.12 : 0.32) * volBgm, now, 0.06)
       if (radioBus) radioBus.gain.setTargetAtTime(1.24 * volRadio, now, 0.04)
     },
     updateEngine,
     playVoice,
     squelch: squelchClick,
+    // The same hatch signal is heard on the distress tape and at the bridge.
+    // Ring the metal panel at three different frequencies through the radio.
+    hatchSignal() {
+      if (!ready() || scoreId) return
+      const start = ctx.currentTime + .28
+      for (const [offset, length] of [[0, .14], [.24, .14], [.63, .61]]) {
+        const at = start + offset
+        for (const [hz, gain] of [[164, .15], [389, .085], [957, .042]]) {
+          const tap = ctx.createOscillator(), env = ctx.createGain()
+          tap.frequency.setValueAtTime(hz * 1.06, at)
+          tap.frequency.exponentialRampToValueAtTime(hz, at + .026)
+          env.gain.setValueAtTime(0, at)
+          env.gain.linearRampToValueAtTime(gain, at + .002)
+          env.gain.exponentialRampToValueAtTime(.0001, at + length)
+          tap.connect(env).connect(radioBus)
+          tap.start(at)
+          tap.stop(at + length + .005)
+        }
+      }
+    },
 
     // =========================================================================
     // REALISTIC PHYSICAL BALLISTIC GUNSHOTS (Friedlander N-wave buffers, ZERO cartoon synth sweeps!)
@@ -799,7 +1158,13 @@ export function createAudio() {
       src.buffer = hitBufs[Math.floor(random() * hitBufs.length)]
       const f = ctx.createBiquadFilter()
       const g = ctx.createGain()
-      if (kind === 'shield') {
+      if (kind === 'creature') {
+        src.playbackRate.value = .62*j
+        f.type='lowpass'; f.frequency.value=826*j; f.Q.value=1.1
+        g.gain.setValueAtTime(.29,now)
+        src.connect(f).connect(g).connect(sfxBus)
+        src.start(now)
+      } else if (kind === 'shield') {
         // Dry electrostatic barrier deflection thud
         src.playbackRate.value = 1.32 * j
         f.type = 'bandpass'; f.frequency.value = 1350 * j; f.Q.value = 1.4
@@ -1088,10 +1453,11 @@ export function createAudio() {
       noiseHit(1.35, 1150, 340, 0.28, 'lowpass', 1.3, true, 0.48)
     },
     // Ring Trial Checkpoint Confirmation (clean restrained military HUD ping)
-    trialRing(idx = 0) {
+    trialRing(idx = 0, precise = false) {
       if (!ready()) return
       const freq = 520 * pow(1.06, min(12, idx))
       hudPing(freq, 0.09, 0.075, 0.16)
+      if (precise) hudPing(freq * 1.5, 0.105, 0.052, 0.14, 0.055)
       noiseHit(0.06, 2200, 900, 0.08, 'bandpass', 1.6, false, 0.10)
     },
     // Bounty / Trial Completion (warm restrained military mission-clear chord, ZERO 8-bit triangle arpeggio)

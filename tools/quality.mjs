@@ -20,6 +20,7 @@ try{
   await page.goto(pathToFileURL('破空.html').href)
   await page.waitForFunction(()=>document.getElementById('quality').textContent.length>0,null,{timeout:10000})
   assert.equal(await page.locator('#quality').isVisible(),false)
+  await page.locator('#btn-launch').click()
   await page.keyboard.press('p')
   await page.waitForFunction(()=>document.getElementById('quality').textContent.includes('FPS'))
   const dimensions=async(w,h,x,y)=>{
@@ -28,13 +29,14 @@ try{
     const stats=await page.evaluate(()=>{
       const gl=game.getContext('webgl2')
       const counts=f=>gl.getInternalformatParameter(gl.RENDERBUFFER,f,gl.SAMPLES)
-      const samples=[4,2].find(n=>counts(gl.RGBA8).includes(n)&&counts(gl.DEPTH_COMPONENT24).includes(n))??0
+      const samples=[2].find(n=>counts(gl.RGBA8).includes(n)&&counts(gl.DEPTH_COMPONENT24).includes(n))??0
       return {sizes:[gl.drawingBufferWidth,gl.drawingBufferHeight,fx.width,fx.height],error:gl.getError(),samples,label:document.getElementById('quality').innerText}
     })
     console.log({w,h,dpr,cap,...stats})
-    assert.deepEqual(stats.sizes,[x,y,x,y])
+    const hudScale = Math.min(dpr, 1.5)
+    assert.deepEqual(stats.sizes,[x,y,Math.round(w*hudScale),Math.round(h*hudScale)])
     assert.equal(stats.error,0)
-    assert.ok(stats.label.includes('FXAA'))
+    assert.ok(stats.label.includes('CAS') && stats.label.includes('2K'))
     assert.equal(stats.label.includes('MSAA'),stats.samples>1)
     if(stats.samples)assert.ok(stats.label.includes(stats.samples+'× MSAA'))
     assert.deepEqual(errors,[])

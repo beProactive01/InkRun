@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { operationPost } from './operation-post.js'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { godrayBloom, blurMat } from './ink.js'
@@ -6,9 +7,9 @@ import { setReflectionQuality } from './scenery.js'
 
 const PRESET_KEY = 'inkrun_gfx_preset_v1'
 export const GFX_PRESETS = {
-  perf:  { id: 'perf',  zh: '流畅性能', en: 'PERF',     targetPx: 1600 * 900,  maxPx: 1920 * 1080, maxMsaa: 0, bloom: true },
-  high:  { id: 'high',  zh: '极致清晰', en: 'HIGH HD',  targetPx: 1920 * 1080, maxPx: 2240 * 1260, maxMsaa: 2, bloom: true },
-  ultra: { id: 'ultra', zh: '超清 2K+', en: 'ULTRA 2K', targetPx: 2560 * 1440, maxPx: 2880 * 1620, maxMsaa: 2, bloom: true },
+  perf:  { id: 'perf',  zh: '流畅', en: 'PERF',     targetPx: 1600 * 900,  maxPx: 1920 * 1080, maxMsaa: 0, bloom: true },
+  high:  { id: 'high',  zh: '高清', en: 'HIGH HD',  targetPx: 1920 * 1080, maxPx: 2240 * 1260, maxMsaa: 2, bloom: true },
+  ultra: { id: 'ultra', zh: '2K 超清', en: 'ULTRA 2K', targetPx: 2560 * 1440, maxPx: 2880 * 1620, maxMsaa: 2, bloom: true },
 }
 const PRESET_ORDER = ['perf', 'high', 'ultra']
 
@@ -19,7 +20,7 @@ export function commonSamples(gl, maxCap = 4) {
   return [4, 2].filter(n => n <= maxCap).find(n => color.includes(n) && depth.includes(n)) ?? 0
 }
 
-export function pixelSize(w, h, dpr, limit, preset = GFX_PRESETS.high) {
+export function pixelSize(w, h, dpr, limit, preset = GFX_PRESETS.ultra) {
   const area = Math.max(1, w * h)
   const desiredScale = Math.sqrt(preset.targetPx / area)
   const capScale = Math.sqrt(preset.maxPx / area)
@@ -77,7 +78,7 @@ export function createPipeline(renderer, post, readout) {
   const gl = renderer.getContext()
   const limit = Math.min(4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), renderer.capabilities.maxTextureSize)
 
-  let presetId = 'high'
+  let presetId = 'ultra'
   try {
     const saved = localStorage.getItem(PRESET_KEY)
     if (saved && GFX_PRESETS[saved]) presetId = saved
@@ -105,6 +106,9 @@ export function createPipeline(renderer, post, readout) {
   }
   bindSceneTargets()
 
+  const room = operationPost()
+  const roomExtract = new FullScreenQuad(room.extract)
+  const roomFinish = new FullScreenQuad(room.finish)
   const extractQuad = new FullScreenQuad(godrayBloom)
   const blurQuad = new FullScreenQuad(blurMat)
   const inkQuad = new FullScreenQuad(post)
@@ -164,7 +168,8 @@ export function createPipeline(renderer, post, readout) {
     return GFX_PRESETS[next]
   }
 
-  function render(scene, camera, now) {
+  function render(scene, camera, now, operationId = null) {
+    if (operationId) room.setup(sceneTarget, bloomA, camera, operationId === 'forge')
     // Sync camera ray & eye to quarter-res god-ray shader
     godrayBloom.uniforms.ray.value.copy(post.uniforms.ray.value)
     godrayBloom.uniforms.eye.value.copy(post.uniforms.eye.value)
@@ -182,7 +187,8 @@ export function createPipeline(renderer, post, readout) {
 
     // 2. Quarter-Res Volumetric God-Rays + Bloom Extract -> Separable H/V Gaussian Blur
     renderer.setRenderTarget(bloomA)
-    extractQuad.render(renderer)
+    const source = operationId ? roomExtract : extractQuad
+    source.render(renderer)
 
     blurMat.uniforms.tDiffuse.value = bloomA.texture
     blurMat.uniforms.dir.value.set(1.25 / bloomA.width, 0)
@@ -196,7 +202,8 @@ export function createPipeline(renderer, post, readout) {
 
     // 3. Full-Res Anime Ink Outline + SSAO + Bloom Composite + ACES Tone Mapping
     renderer.setRenderTarget(inkTarget)
-    inkQuad.render(renderer)
+    const composite = operationId ? roomFinish : inkQuad
+    composite.render(renderer)
 
     // 4. Final FXAA + Midtone Relief Output
     renderer.setRenderTarget(null)

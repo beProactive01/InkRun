@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {MeshBVH} from 'three-mesh-bvh'
+import {ExtendedTriangle,MeshBVH} from 'three-mesh-bvh'
 
 const V=(...v)=>new T.Vector3(...v)
 const {min,max,ceil,sqrt}=Math
@@ -9,10 +9,21 @@ const {min,max,ceil,sqrt}=Math
 export function bindWorld(scene,materials){
  const xyz=[],p=[V(),V(),V()],box=new T.Box3()
  const play=new T.Box3(V(-1140,-25,-1490),V(1160,340,560))
+ const rotors=[],rotorTrees=new Map()
  scene.updateMatrixWorld(true)
  scene.traverse(o=>{
    if(!o.isMesh||!materials.includes(o.material))return
    const g=o.geometry,position=g.attributes.position
+   // A rotating blade must not leave a permanent wall in its initial pose.
+   // Share its local BVH across the farm. All hubs rotate at unit scale
+   // around a fixed origin, so world distances and the broad phase stay valid.
+   if(o.userData.windRotor){
+     if(!rotorTrees.has(g))rotorTrees.set(g,new MeshBVH(g.clone()))
+     if(!g.boundingSphere)g.computeBoundingSphere()
+     const sphere=new T.Sphere(o.getWorldPosition(V()),g.boundingSphere.radius+g.boundingSphere.center.length())
+     rotors.push({mesh:o,sphere,tree:rotorTrees.get(g),inverse:new T.Matrix4(),angle:NaN})
+     return
+   }
    for(let i=0;i<(g.index?.count??position.count);i+=3){
      for(let j=0;j<3;j++)p[j].fromBufferAttribute(position,g.index?g.index.getX(i+j):i+j).applyMatrix4(o.matrixWorld)
      if(!box.setFromPoints(p).intersectsBox(play))continue
@@ -22,12 +33,47 @@ export function bindWorld(scene,materials){
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
  const tree=new MeshBVH(geo)
- const ray=new T.Ray()
+ const ray=new T.Ray(),localRay=new T.Ray(),localBox=new T.Box3(),face=new ExtendedTriangle()
+ function toRotor(r){
+   if(r.angle!==r.mesh.rotation.z){
+     r.angle=r.mesh.rotation.z
+     r.mesh.updateWorldMatrix(true,false)
+     r.inverse.copy(r.mesh.matrixWorld).invert()
+   }
+   return r.inverse
+ }
  function distance(start,direction,far){
    ray.set(start,direction)
-   return tree.raycastFirst(ray,T.DoubleSide,0,far)?.distance??far
+   let d=tree.raycastFirst(ray,T.DoubleSide,0,far)?.distance??far
+   for(const r of rotors){
+     if(start.distanceToSquared(r.sphere.center)>(r.sphere.radius+d)**2||!ray.intersectsSphere(r.sphere))continue
+     localRay.copy(ray).applyMatrix4(toRotor(r))
+     d=r.tree.raycastFirst(localRay,T.DoubleSide,0,d)?.distance??d
+   }
+   return d
  }
- return {tree,distance}
+ // Keep the existing capsule and sphere solvers in world space. Only
+ // triangles touching the local query box need transforming back.
+ function shapecast(area,tests){
+   if(tree.shapecast(tests))return true
+   for(const r of rotors){
+     if(!area.intersectsSphere(r.sphere))continue
+     localBox.copy(area).applyMatrix4(toRotor(r))
+     if(r.tree.shapecast({
+       intersectsBounds:b=>b.intersectsBox(localBox),
+       intersectsRange:tests.intersectsRange,
+       intersectsTriangle:tests.intersectsTriangle&& (tri=>{
+         const m=r.mesh.matrixWorld
+         face.copy(tri)
+         face.a.applyMatrix4(m);face.b.applyMatrix4(m);face.c.applyMatrix4(m)
+         face.needsUpdate=true
+         return tests.intersectsTriangle(face)
+       })
+     }))return true
+   }
+   return false
+ }
+ return {tree,distance,shapecast}
 }
 
 function part(node,name,start,end,radius){
@@ -154,7 +200,7 @@ export function moveSuit(world,parts,pos,velocity,dt){
        .expandByPoint(p.last.start).expandByPoint(p.last.end).expandByScalar(p.radius)
      swept.union(p.box)
    }
-   if(swept.min.y>waterLevel&&!world.tree.shapecast({
+   if(swept.min.y>waterLevel&&!world.shapecast(swept,{
      intersectsBounds:box=>box.intersectsBox(swept),intersectsRange:()=>true
    })){
      for(const p of parts){
@@ -207,7 +253,7 @@ export function moveSuit(world,parts,pos,velocity,dt){
        if(depth<p.radius){
          which=p
          p.box.copy(lineBounds(line)).expandByScalar(p.radius)
-         world.tree.shapecast(tests)
+         world.shapecast(p.box,tests)
        }
        if(depth>old)label=p.name
      }
@@ -384,7 +430,7 @@ export function resolveSolidPoint(world,prevPos,curPos,radius,terrainFn){
    _spBox.min.set(curPos.x-radius,curPos.y-radius,curPos.z-radius)
    _spBox.max.set(curPos.x+radius,curPos.y+radius,curPos.z+radius)
    let maxDepth=0
-   world.tree.shapecast({
+   world.shapecast(_spBox,{
      intersectsBounds:b=>b.intersectsBox(_spBox),
      intersectsTriangle:tri=>{
        tri.closestPointToPoint(curPos,_spClosest)
